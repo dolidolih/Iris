@@ -17,8 +17,19 @@ import java.io.RandomAccessFile
  */
 object UserDbSaltStore {
     private const val KEY = "userDbPassPhraseSalt"
+    private const val NEW_FILE = "Features.preferences_pb"
     private const val FILE = "Feature_DataStore.pref.preferences_pb"
-    private val CANDIDATES = listOf("files/datastore/$FILE", "files/$FILE", "datastore/$FILE")
+
+    internal fun candidatesFor(accountDir: String?): List<String> = buildList {
+        if (accountDir != null) {
+            add("files/datastore/$accountDir/$NEW_FILE")
+            add("files/datastore/$accountDir/$FILE")
+        }
+        add("files/datastore/$NEW_FILE")
+        add("files/datastore/$FILE")
+        add("files/$FILE")
+        add("datastore/$FILE")
+    }
 
     /** Re-stat the source file after this long even when it looks unchanged (ISSUE-02). */
     private const val SEED_TTL_MS = 5 * 60 * 1000L
@@ -62,7 +73,12 @@ object UserDbSaltStore {
 
     fun loadSeed(): Long? {
         val base = runCatching { PathUtils.getAppPath() }.getOrNull() ?: return null
-        for (rel in CANDIDATES) {
+        val accountDir = runCatching { PathUtils.getAccountDir(base) }.getOrNull()
+        return loadSeedFrom(base, accountDir)
+    }
+
+    internal fun loadSeedFrom(base: String, accountDir: String?): Long? {
+        for (rel in candidatesFor(accountDir)) {
             val f = File(base, rel)
             if (!f.isFile) continue
             val parsed = runCatching { parseLong(f) }
@@ -75,7 +91,7 @@ object UserDbSaltStore {
                 return value
             }
         }
-        System.err.println("UserDbSaltStore: '$KEY' not found under $base")
+        System.err.println("UserDbSaltStore: '$KEY' not found under $base (accountDir=${accountDir ?: "<flat>"})")
         return null
     }
 

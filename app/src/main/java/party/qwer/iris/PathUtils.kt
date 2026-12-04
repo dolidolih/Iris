@@ -35,11 +35,33 @@ object PathUtils {
         return uid.toString()
     }
 
+    private val SAFE_ACCOUNT_DIR_REGEX = Regex("^[A-Za-z0-9_-]{1,64}$")
+
+    /** env 에 들어있을 때만 허용되는 값: 안전한 단일 디렉터리명 (path traversal/SQL injection 방지). */
+    internal fun sanitizedAccountDir(raw: String? = System.getenv("KAKAOTALK_ACCOUNT_DIR")): String? {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty()) return null
+        if (!SAFE_ACCOUNT_DIR_REGEX.matches(trimmed)) {
+            System.err.println("PathUtils: ignoring invalid KAKAOTALK_ACCOUNT_DIR='$trimmed'")
+            return null
+        }
+        return trimmed
+    }
+
     @Volatile
     private var cachedPath: String? = null
 
     @Volatile
     private var cachedAtMs: Long = 0
+
+    @Volatile
+    private var cachedAccountDir: String? = null
+
+    @Volatile
+    private var cachedAccountPath: String? = null
+
+    @Volatile
+    private var cachedAccountAtMs: Long = 0
 
     private const val RESOLVE_TTL_MS = 60_000L
 
@@ -72,6 +94,97 @@ object PathUtils {
     }
 
     /**
+     * KakaoTalk 26.10+ 신규 설치는 사용자별 DB/AOT/DataStore 를 `<accountDir>/` 하위
+     * 디렉터리(16자리 hex 등)에 분리한다. 구버전·업그레이드 설치는 기존처럼 `databases/`
+     * 바로 아래에 둔다(이 경우 null 반환).
+     */
+    fun getAccountDir(appPath: String = getAppPath()): String? {
+        val now = System.currentTimeMillis()
+        if (cachedAccountPath == appPath && now - cachedAccountAtMs < RESOLVE_TTL_MS) {
+            return cachedAccountDir
+        }
+        val resolved = resolveAccountDirFor(appPath)
+        cachedAccountDir = resolved
+        cachedAccountPath = appPath
+        cachedAccountAtMs = now
+        return resolved
+    }
+
+    internal fun resolveAccountDirFor(
+        appPath: String,
+        envAccountDir: String? = System.getenv("KAKAOTALK_ACCOUNT_DIR")
+    ): String? {
+        val dbRoot = File(appPath, "databases")
+        if (!dbRoot.isDirectory) return null
+
+        sanitizedAccountDir(envAccountDir)?.let { explicit ->
+            if (File(dbRoot, explicit).isDirectory) return explicit
+            System.err.println(
+                "PathUtils: KAKAOTALK_ACCOUNT_DIR='$explicit' not found under ${dbRoot.path}, auto-detecting"
+            )
+        }
+
+        data class Candidate(val accountDir: String?, val mtime: Long)
+
+        fun dbMtime(dir: File): Long? {
+            val main = File(dir, "KakaoTalk.db")
+            if (!main.isFile) return null
+            val wal = File(dir, "KakaoTalk.db-wal")
+            return maxOf(main.lastModified(), if (wal.isFile) wal.lastModified() else 0L)
+        }
+
+        val candidates = ArrayList<Candidate>()
+        dbMtime(dbRoot)?.let { candidates.add(Candidate(null, it)) }
+
+        dbRoot.listFiles()
+            ?.filter { it.isDirectory && SAFE_ACCOUNT_DIR_REGEX.matches(it.name) }
+            ?.forEach { sub ->
+                dbMtime(sub)?.let { candidates.add(Candidate(sub.name, it)) }
+            }
+
+        if (candidates.isEmpty()) return null
+        if (candidates.size == 1) return candidates[0].accountDir
+
+        // 여러 후보(마이그레이션 잔여 또는 멀티 계정)가 있으면 가장 최근에 갱신된 DB 를 선택한다.
+        return candidates
+            .sortedWith(
+                compareByDescending<Candidate> { it.mtime }
+                    .thenByDescending { it.accountDir != null }
+                    .thenBy { it.accountDir ?: "" }
+            )
+            .first()
+            .accountDir
+    }
+
+    /** `KakaoTalk.db` 등이 위치한 실제 데이터베이스 디렉터리. */
+    fun getDbDir(appPath: String = getAppPath()): File {
+        val accountDir = getAccountDir(appPath)
+        return if (accountDir != null) File(appPath, "databases/$accountDir") else File(appPath, "databases")
+    }
+
+    /** 항상 `/` 로 끝나는 데이터베이스 디렉터리 경로. */
+    fun getDbDirPath(appPath: String = getAppPath()): String =
+        getDbDir(appPath).path.trimEnd('/') + "/"
+
+    /** 개별 DB 파일 경로 — 계정 하위 디렉터리를 먼저 보고 없으면 레거시 `databases/<dbName>` 으로 폴백. */
+    fun getDbFile(dbName: String, appPath: String = getAppPath()): File {
+        val scoped = File(getDbDir(appPath), dbName)
+        if (scoped.isFile) return scoped
+        val legacy = File(appPath, "databases/$dbName")
+        return if (legacy.isFile) legacy else scoped
+    }
+
+    /** `aot` 파일 경로 — 26.10+ `<accountDir>/aot` 우선, 없으면 레거시 `aot` 폴백. */
+    fun getAotFile(appPath: String = getAppPath()): File {
+        val accountDir = getAccountDir(appPath)
+        if (accountDir != null) {
+            val scoped = File(appPath, "$accountDir/aot")
+            if (scoped.isFile) return scoped
+        }
+        return File(appPath, "aot")
+    }
+
+    /**
      * 데몬/서버 start-up 에서 호출하는 확인 — 첫 질의 스레드가 lazy exception 으로
      * 죽는 대신 startup 로그에 원인이 남는다. 없으면 null 을 반환하고 로그만 남긴다.
      */
@@ -80,14 +193,19 @@ object PathUtils {
         if (path == null) {
             System.err.println(describeMissing())
         } else {
-            println("PathUtils: resolved $path")
+            val accountDir = getAccountDir(path)
+            if (accountDir != null) {
+                println("PathUtils: resolved $path (accountDir=$accountDir)")
+            } else {
+                println("PathUtils: resolved $path")
+            }
         }
         return path
     }
 
     /** 상태/디버그 로그용 — 어느 트리에서 읽고 있는지 한 줄로 드러나도록. */
     fun describe(): String =
-        "PathUtils{path=${cachedPath ?: "<unresolved>"} envUid=${System.getenv("KAKAOTALK_APP_UID")?.takeIf { it.isNotBlank() } ?: "<unset>"}}"
+        "PathUtils{path=${cachedPath ?: "<unresolved>"} accountDir=${cachedAccountDir ?: "<flat>"} envUid=${System.getenv("KAKAOTALK_APP_UID")?.takeIf { it.isNotBlank() } ?: "<unset>"}}"
 
     /** 경로를 못 찾았을 때의 설명 (start-up/상태 로그에서 재사용). */
     fun describeMissing(): String =
@@ -103,6 +221,9 @@ object PathUtils {
     fun invalidate() {
         cachedPath = null
         cachedAtMs = 0
+        cachedAccountDir = null
+        cachedAccountPath = null
+        cachedAccountAtMs = 0
     }
 
     fun getAppPath(): String =

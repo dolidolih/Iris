@@ -24,6 +24,9 @@ class KakaoDB {
     lateinit var dataRootPath: String
         private set
 
+    lateinit var dbDirPath: String
+        private set
+
     init {
         // ISSUE-03: a constructor that called System.exit(1) erased the whole process on a
         // transient attach failure (file lock, DB mid-write, retry after BindException).
@@ -33,18 +36,19 @@ class KakaoDB {
         // exception 으로 죽거나, env 출처 문자열이 SQL 에 quotes 그대로 실려 들어가지 않게.
         val root = PathUtils.precompute() ?: throw IllegalStateException(PathUtils.describeMissing())
         dataRootPath = root
+        val dir = PathUtils.getDbDirPath(root)
+        dbDirPath = dir
         val db = try {
             SQLiteDatabase.openDatabase(":memory:", null, SQLiteDatabase.OPEN_READWRITE)
         } catch (e: SQLiteException) {
             throw IllegalStateException("KakaoDB: cannot open in-memory connection: ${e.message}", e)
         }
         try {
-            db.execSQL(attachStatement(root, "KakaoTalk.db", "db1"))
-            db.execSQL(attachStatement(root, "KakaoTalk2.db", "db2"))
-            db.execSQL(attachStatement(root, "multi_profile_database.db", "db3"))
+            db.execSQL(attachStatement(dir, "KakaoTalk.db", "db1"))
+            db.execSQL(attachStatement(dir, "KakaoTalk2.db", "db2"))
+            db.execSQL(attachStatement(dir, "multi_profile_database.db", "db3"))
         } catch (e: SQLiteException) {
             runCatching { db.close() }
-            val dir = dbPathOf(root)
             System.err.println("SQLiteException: " + e.message)
             System.err.println("Cannot attach the KakaoTalk databases at $dir — check that KakaoTalk is installed and the process has permission.")
             throw IllegalStateException("KakaoDB: cannot attach KakaoTalk databases at $dir: ${e.message}", e)
@@ -548,10 +552,11 @@ class KakaoDB {
         if (now - lastDriftCheckMs < DRIFT_CHECK_MS) return
         lastDriftCheckMs = now
         val current = PathUtils.getAppPathOrNull() ?: return
-        if (current != dataRootPath) {
+        val currentDbDir = PathUtils.getDbDirPath(current)
+        if (current != dataRootPath || currentDbDir != dbDirPath) {
             System.err.println(
-                "KakaoDB: WARNING path drift — this connection reads $dataRootPath but the live " +
-                    "path is now $current (KakaoTalk reinstall/restore, mirror switch, or env " +
+                "KakaoDB: WARNING path drift — this connection reads $dbDirPath but the live " +
+                    "path is now $currentDbDir (KakaoTalk reinstall/restore, mirror switch, or env " +
                     "change). ${PathUtils.describe()} recreate the connection to read current data."
             )
         }
@@ -587,8 +592,6 @@ class KakaoDB {
         private const val NAME_CACHE_MAX = 4096
         private const val NAME_HIT_TTL_MS = 10 * 60 * 1000L
         private const val NAME_MISS_TTL_MS = 30_000L
-
-        private const val DB_DIR_NAME = "databases"
 
         /** ISSUE-40: drift 체크 throttle — PathUtils cache 와 같은 주기. */
         private const val DRIFT_CHECK_MS = 60_000L
@@ -632,10 +635,8 @@ class KakaoDB {
         /** ISSUE-31: ATTACH 에 bind 변수가 없어 SQL quote 규칙('' doubling)로 안전화한다. */
         private fun sqlStringLiteral(value: String): String = value.replace("'", "''")
 
-        private fun dbPathOf(root: String): String = "$root$DB_DIR_NAME/"
-
-        private fun attachStatement(root: String, file: String, alias: String): String =
-            "ATTACH DATABASE '${sqlStringLiteral(dbPathOf(root) + file)}' AS $alias"
+        private fun attachStatement(dbDir: String, file: String, alias: String): String =
+            "ATTACH DATABASE '${sqlStringLiteral(dbDir + file)}' AS $alias"
 
         fun decryptRow(row: Map<String, String?>): Map<String, String?> {
             @Suppress("NAME_SHADOWING") var row = row.toMutableMap()

@@ -56,9 +56,7 @@ object AuthProvider {
 
     private fun readFiles(): Array<String> {
         val appPath = PathUtils.getAppPath()
-        val aotFilePath = "${appPath}aot"
-
-        val aotFile = File(aotFilePath)
+        val aotFile = PathUtils.getAotFile(appPath)
 
         if (!aotFile.exists()) {
             throw Exception("AOT file not found: ${aotFile.path}")
