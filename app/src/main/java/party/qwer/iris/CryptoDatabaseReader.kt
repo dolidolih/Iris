@@ -39,9 +39,17 @@ object CryptoDatabaseReader {
     /** Derives the 32-byte passphrase key K from the keystore raw key for a given alias. */
     @Throws(Exception::class)
     fun deriveKey(): ByteArray {
-        val key = KeystoreRawKey.hmacKeyFor(KEY_ALIAS, DB_NAME)
-            ?: throw IllegalStateException("keystore raw key unavailable")
-        return key
+        val accountDir = runCatching { PathUtils.getAccountDir() }.getOrNull()
+        val aliases = if (accountDir != null) {
+            listOf("${accountDir}_$KEY_ALIAS", KEY_ALIAS)
+        } else {
+            listOf(KEY_ALIAS)
+        }
+        for (alias in aliases) {
+            val key = KeystoreRawKey.hmacKeyFor(alias, DB_NAME)
+            if (key != null) return key
+        }
+        throw IllegalStateException("keystore raw key unavailable (tried aliases=$aliases)")
     }
 
     /** Opens crypto_database read-only, deriving the key from the AndroidKeyStore dump. */

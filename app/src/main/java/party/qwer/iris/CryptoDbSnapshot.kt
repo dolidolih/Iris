@@ -163,7 +163,7 @@ internal class CryptoDbSnapshot(
      */
     private fun copyToWorkingCopy(): File? {
         return try {
-            val srcMain = File(PathUtils.getAppPath(), "databases/$dbName")
+            val srcMain = PathUtils.getDbFile(dbName)
             if (!srcMain.isFile) {
                 System.err.println("$label: source not found: $srcMain")
                 return null
