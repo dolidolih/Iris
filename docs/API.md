@@ -320,7 +320,9 @@ KakaoTalk 로그인 세션 토큰을 돌려줍니다. 카카오링크 전송 등
   "auth": { "enabled": true, "source": "file" },            // env | file | generated | none
   "tls": { "enabled": true, "source": "self-signed",        // files | self-signed
            "fingerprint_sha256": "AB:CD:…", "not_after_ms": 2111111111000 },
+  "bot_id": "400000001",                                    // 문자열 (64비트)
   "realtime": { "mode": "inotify", "active": true,          // inotify | polling (…)
+                "effective_poll_ms": 1000,                  // 지금 실제로 쓰는 폴링 간격
                 "watched_dir": "/data/data/com.kakao.talk/databases",
                 "events": 1820, "pokes": 904, "last_event_at_ms": 1796551234567 },
   "query_write_enabled": false }

@@ -146,13 +146,17 @@ object ExServer {
             realtime = ExRealtimeInfo(
                 mode = Realtime.mode(),
                 active = Realtime.active,
+                effective_poll_ms = Realtime.effectiveDelay(
+                    party.qwer.iris.Configurable.dbPollingRate.takeIf { it > 0 } ?: 1000L
+                ),
                 watched_dir = Realtime.watchedDir,
                 events = Realtime.events.get(),
                 pokes = Realtime.pokes.get(),
                 last_event_at_ms = Realtime.lastEventAtMs.takeIf { it > 0 },
                 error = Realtime.lastError
             ),
-            query_write_enabled = QueryGuard.writeAllowed
+            query_write_enabled = QueryGuard.writeAllowed,
+            bot_id = party.qwer.iris.Configurable.botId.toString()
         )
     }
 }
@@ -169,7 +173,9 @@ data class ExInfoResponse(
     val auth: ExAuthInfo,
     val tls: ExTlsInfo,
     val realtime: ExRealtimeInfo,
-    val query_write_enabled: Boolean
+    val query_write_enabled: Boolean,
+    /** 봇 계정 ID — 64비트라 JavaScript 에서 깨지지 않게 문자열로 준다. */
+    val bot_id: String
 )
 
 @Serializable
@@ -188,6 +194,8 @@ data class ExTlsInfo(
 data class ExRealtimeInfo(
     val mode: String,
     val active: Boolean,
+    /** 지금 실제로 쓰는 폴링 간격(ms). 파일 감시 중이면 안전망 간격이다. */
+    val effective_poll_ms: Long,
     val watched_dir: String? = null,
     val events: Long,
     val pokes: Long,
