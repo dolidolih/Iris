@@ -37,16 +37,28 @@ object IrisAuth {
     const val HEALTH_PATH = "/healthz"
 
     /** 데몬이 실제로 쓰는 인증 — 프로세스 환경변수와 작업 폴더(`<work dir>/token`)에서 만든다. */
-    internal val instance: TokenAuth by lazy {
-        TokenAuth(System::getenv) { WorkDirs.sub("")?.let { File(it, "token") } }
-    }
+    internal val instance: TokenAuth by lazy { TokenAuth(System::getenv, ::defaultTokenFile) }
+
+    /** 기본 토큰 파일 — 작업 폴더의 `token`. 작업 폴더를 못 쓰면 null. */
+    internal fun defaultTokenFile(): File? = tokenFileIn(WorkDirs.sub(""))
+
+    internal fun tokenFileIn(workDir: File?): File? = if (workDir == null) null else File(workDir, "token")
 
     /** `Authorization: Bearer <token>` 에서 토큰만 꺼낸다. */
     fun fromAuthorizationHeader(value: String?): String? {
-        val v = value?.trim() ?: return null
+        if (value == null) return null
+        val v = value.trim()
         if (v.length < 8 || !v.substring(0, 7).equals("Bearer ", ignoreCase = true)) return null
-        return v.substring(7).trim().takeIf { it.isNotEmpty() }
+        // v 는 이미 trim 된 8자 이상이라 "Bearer " 뒤가 비어 있을 수 없다.
+        return v.substring(7).trim()
     }
+}
+
+/** 환경변수 값 — 앞뒤 공백을 떼고, 없거나 비어 있으면 null. */
+internal fun envValue(env: (String) -> String?, name: String): String? {
+    val raw = env(name) ?: return null
+    val value = raw.trim()
+    return if (value.isEmpty()) null else value
 }
 
 /**
@@ -70,7 +82,8 @@ class TokenAuth(
     var source: String = "none"
         private set
 
-    private val tokenBytes: ByteArray? by lazy { if (enabled) resolveToken() else null }
+    /** [enabled] 일 때만 읽는다 — 꺼져 있으면 [describe]·[isAuthorized] 가 먼저 돌아가 토큰 파일을 건드리지 않는다. */
+    private val tokenBytes: ByteArray? by lazy(::resolveToken)
 
     /** 기동 로그에 남길 한 줄. */
     fun describe(): String {
@@ -91,12 +104,13 @@ class TokenAuth(
     }
 
     private fun resolveToken(): ByteArray? {
-        env("IRIS_TOKEN")?.trim()?.takeIf { it.isNotEmpty() }?.let { value ->
-            if (value.length < MIN_TOKEN_LENGTH) {
+        val fromEnv = envValue(env, "IRIS_TOKEN")
+        if (fromEnv != null) {
+            if (fromEnv.length < MIN_TOKEN_LENGTH) {
                 System.err.println("IrisAuth: IRIS_TOKEN is shorter than $MIN_TOKEN_LENGTH chars — refusing it")
             } else {
                 source = "env"
-                return value.toByteArray(Charsets.UTF_8)
+                return fromEnv.toByteArray(Charsets.UTF_8)
             }
         }
 
@@ -130,8 +144,8 @@ class TokenAuth(
     }
 
     private fun tokenFile(): File? {
-        env("IRIS_TOKEN_FILE")?.trim()?.takeIf { it.isNotEmpty() }?.let { return File(it) }
-        return defaultTokenFile()
+        val path = envValue(env, "IRIS_TOKEN_FILE") ?: return defaultTokenFile()
+        return File(path)
     }
 
     private fun generate(): String {

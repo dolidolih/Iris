@@ -19,7 +19,32 @@ class IrisAuthTest {
         assertNull(IrisAuth.fromAuthorizationHeader("Basic abc"))
         assertNull(IrisAuth.fromAuthorizationHeader("Bearer "))
         assertNull(IrisAuth.fromAuthorizationHeader("Bearer"))
+        assertNull(IrisAuth.fromAuthorizationHeader("Bearer    "))
+        assertNull(IrisAuth.fromAuthorizationHeader("Bearerabc"))
+        assertNull(IrisAuth.fromAuthorizationHeader(""))
         assertNull(IrisAuth.fromAuthorizationHeader(null))
+        assertEquals("a", IrisAuth.fromAuthorizationHeader("Bearer a"))
+        assertEquals("a b", IrisAuth.fromAuthorizationHeader("  BEARER a b"))
+    }
+
+    @Test
+    fun environmentValuesAreTrimmedAndBlankMeansUnset() {
+        val env = envOf("SET" to " value ", "BLANK" to "   ", "EMPTY" to "")
+
+        assertEquals("value", envValue(env, "SET"))
+        assertNull(envValue(env, "BLANK"))
+        assertNull(envValue(env, "EMPTY"))
+        assertNull(envValue(env, "MISSING"))
+    }
+
+    @Test
+    fun blankEnvironmentTokenAndFileFallBackToTheDefaultFile() {
+        val file = File(tempDir("auth"), "token").apply { writeText(fileToken) }
+        val auth = TokenAuth(envOf("IRIS_TOKEN" to "  ", "IRIS_TOKEN_FILE" to " "), { file })
+
+        assertFalse(auth.isAuthorized("  "))
+        assertTrue(auth.isAuthorized(fileToken))
+        assertEquals("file", auth.source)
     }
 
     @Test
@@ -134,6 +159,29 @@ class IrisAuthTest {
         assertFalse(auth.isAuthorized("anything-at-all-0123456789"))
         assertEquals("none", auth.source)
         assertFalse(missingDir.exists())
+    }
+
+    @Test
+    fun rejectsEverythingWhenTheTokenFileCannotBeMovedIntoPlace() {
+        // 토큰 파일 자리에 비어 있지 않은 폴더가 있다 — 임시 파일은 써지지만 그 자리로 옮길 수 없다.
+        val dir = tempDir("auth")
+        val occupied = File(dir, "token").apply { mkdir() }
+        File(occupied, "keep").writeText("x")
+        val auth = TokenAuth(envOf(), { occupied })
+
+        assertFalse(auth.isAuthorized("anything-at-all-0123456789"))
+        assertEquals("none", auth.source)
+        assertEquals("IrisAuth{enabled source=none ready=false}", auth.describe())
+        assertTrue(File(occupied, "keep").isFile)
+    }
+
+    @Test
+    fun defaultTokenFileIsInsideTheWorkDir() {
+        val dir = tempDir("auth")
+
+        assertEquals(File(dir, "token"), IrisAuth.tokenFileIn(dir))
+        // 작업 폴더를 못 쓰면 토큰 파일도 없다 — TokenAuth 는 그때 모든 요청을 거절한다.
+        assertNull(IrisAuth.tokenFileIn(null))
     }
 
     @Test

@@ -7,7 +7,6 @@ import java.security.KeyFactory
 import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.PrivateKey
-import java.security.cert.Certificate
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import java.security.spec.PKCS8EncodedKeySpec
@@ -35,7 +34,10 @@ object IrisTls {
     const val KEY_ALIAS = "iris"
 
     /** 데몬이 실제로 쓰는 설정 — 프로세스 환경변수와 작업 폴더(`<work dir>/tls`)에서 만든다. */
-    internal val instance: TlsSetup by lazy { TlsSetup(System::getenv, { WorkDirs.sub("tls") }) }
+    internal val instance: TlsSetup by lazy { TlsSetup(System::getenv, ::defaultWorkDir) }
+
+    /** 자체 서명 인증서를 두는 곳 — 작업 폴더의 `tls`. 만들 수 없으면 null. */
+    internal fun defaultWorkDir(): File? = WorkDirs.sub("tls")
 
     class Material(
         val keyStore: KeyStore,
@@ -106,8 +108,8 @@ class TlsSetup(
     }
 
     private fun fromEnvFiles(): IrisTls.Material? {
-        val certPath = env("IRIS_TLS_CERT")?.trim()?.takeIf { it.isNotEmpty() }
-        val keyPath = env("IRIS_TLS_KEY")?.trim()?.takeIf { it.isNotEmpty() }
+        val certPath = envValue(env, "IRIS_TLS_CERT")
+        val keyPath = envValue(env, "IRIS_TLS_KEY")
         if (certPath == null && keyPath == null) return null
         if (certPath == null || keyPath == null) {
             throw IllegalStateException("IRIS_TLS_CERT and IRIS_TLS_KEY must be set together")
@@ -141,19 +143,18 @@ class TlsSetup(
         writeOwnerOnly(keyFile, Pem.encode("PRIVATE KEY", made.keyPair.private.encoded))
         println("IrisTls: generated a self-signed certificate at ${certFile.absolutePath}")
         val cert = CertificateFactory.getInstance("X.509")
-            .generateCertificate(ByteArrayInputStream(made.certificateDer))
+            .generateCertificate(ByteArrayInputStream(made.certificateDer)) as X509Certificate
         return build(made.keyPair.private, listOf(cert), "self-signed")
     }
 
-    private fun build(key: PrivateKey, chain: List<Certificate>, source: String): IrisTls.Material {
+    private fun build(key: PrivateKey, chain: List<X509Certificate>, source: String): IrisTls.Material {
         if (chain.isEmpty()) throw IllegalStateException("no certificate found in PEM")
         val password = CharArray(0)
         val store = KeyStore.getInstance(KeyStore.getDefaultType())
         store.load(null, null)
         store.setKeyEntry(IrisTls.KEY_ALIAS, key, password, chain.toTypedArray())
         val leaf = chain[0]
-        val notAfter = (leaf as? X509Certificate)?.notAfter?.time ?: Long.MAX_VALUE
-        return IrisTls.Material(store, password, IrisTls.fingerprint(leaf.encoded), source, notAfter)
+        return IrisTls.Material(store, password, IrisTls.fingerprint(leaf.encoded), source, leaf.notAfter.time)
     }
 
     private fun writeOwnerOnly(file: File, text: String) {
@@ -176,10 +177,11 @@ object Pem {
             m.groupValues[1] to Base64.getMimeDecoder().decode(m.groupValues[2])
         }.toList()
 
-    fun certificates(text: String): List<Certificate> {
+    /** X.509 팩토리가 만드는 인증서는 언제나 [X509Certificate] 다. */
+    fun certificates(text: String): List<X509Certificate> {
         val factory = CertificateFactory.getInstance("X.509")
         return blocks(text).filter { it.first == "CERTIFICATE" }
-            .map { factory.generateCertificate(ByteArrayInputStream(it.second)) }
+            .map { factory.generateCertificate(ByteArrayInputStream(it.second)) as X509Certificate }
     }
 
     fun privateKey(text: String): PrivateKey {

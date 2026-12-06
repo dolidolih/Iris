@@ -1,10 +1,12 @@
 package party.qwer.iris.ex
 
+import android.os.FileObserver
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Test
+import java.io.File
 
 class RealtimeTest {
     @Test
@@ -99,30 +101,211 @@ class RealtimeTest {
         assertEquals("polling (watch failed)", RealtimePolicy.mode(enabled = true, active = false))
     }
 
+    // ── RealtimeWatch: 가짜 감시기로 확인하는 상태와 판단 ─────────────────────────
+
+    @Test
+    fun offNeverTouchesTheWatcher() {
+        val watchers = FakeWatchers()
+        val realtime = RealtimeWatch(envOf("IRIS_REALTIME" to "off"), watchers::watch)
+
+        assertFalse(realtime.enabled)
+        assertFalse(realtime.start(tempDir("realtime").path) {})
+        assertFalse(realtime.active)
+        assertTrue(watchers.created.isEmpty())
+        assertEquals("polling (realtime off)", realtime.mode())
+        // upstream 과 같은 간격 그대로.
+        assertEquals(100L, realtime.effectiveDelay(100))
+    }
+
     @Test
     fun startOnAMissingDirectoryFallsBackToPolling() {
-        assumeTrue(Realtime.enabled)
+        val watchers = FakeWatchers()
+        val realtime = RealtimeWatch(envOf(), watchers::watch)
         var called = 0
 
-        assertFalse(Realtime.start("/nonexistent/iris-ex-test") { called++ })
-        assertFalse(Realtime.active)
-        assertTrue(Realtime.lastError!!.startsWith("not a directory"))
-        assertEquals("polling (watch failed)", Realtime.mode())
-        assertEquals(100L, Realtime.effectiveDelay(100))
+        assertFalse(realtime.start("/nonexistent/iris-ex-test") { called++ })
+        assertFalse(realtime.active)
+        assertTrue(realtime.lastError!!.startsWith("not a directory"))
+        assertEquals("polling (watch failed)", realtime.mode())
+        assertEquals(100L, realtime.effectiveDelay(100))
         assertEquals(0, called)
+        assertTrue(watchers.created.isEmpty())
     }
 
     @Test
     fun startNeverThrowsWhenTheWatchCannotBeCreated() {
-        // JVM 단위 테스트에는 android.os.FileObserver 의 구현이 없다(스텁이 예외를 던진다).
-        // 기기에서 inotify 가 실패했을 때와 같은 경로 — 예외가 새지 않고 폴링으로 남아야 한다.
-        assumeTrue(Realtime.enabled)
-        val dir = tempDir("realtime")
+        // 기기에서 inotify 가 실패했을 때(감시 한도 초과 등) — 예외가 새지 않고 폴링으로 남아야 한다.
+        val realtime = RealtimeWatch(envOf()) { _, _ -> throw IllegalStateException("inotify limit reached") }
 
-        assertFalse(Realtime.start(dir.path) {})
+        assertFalse(realtime.start(tempDir("realtime").path) {})
+        assertFalse(realtime.active)
+        assertEquals("IllegalStateException: inotify limit reached", realtime.lastError)
+        assertNull(realtime.watchedDir)
+        assertEquals("polling (watch failed)", realtime.mode())
+        assertEquals(100L, realtime.effectiveDelay(100))
+    }
+
+    @Test
+    fun aLiveWatchSlowsPollingDownToTheFallbackInterval() {
+        val watchers = FakeWatchers()
+        val dir = tempDir("realtime")
+        val realtime = RealtimeWatch(envOf("IRIS_REALTIME_FALLBACK_MS" to "2500"), watchers::watch)
+
+        assertTrue(realtime.enabled)
+        assertFalse(realtime.active)
+        assertTrue(realtime.start(dir.path) {})
+
+        assertTrue(realtime.active)
+        assertEquals(dir.path, realtime.watchedDir)
+        assertEquals(dir, watchers.created.single().dir)
+        assertNull(realtime.lastError)
+        assertEquals("inotify", realtime.mode())
+        assertEquals(2500L, realtime.effectiveDelay(100))
+        assertEquals(4000L, realtime.effectiveDelay(4000))
+        // 기본 안전망 간격은 1초.
+        val byDefault = RealtimeWatch(envOf(), watchers::watch)
+        assertTrue(byDefault.start(dir.path) {})
+        assertEquals(RealtimePolicy.DEFAULT_FALLBACK_MS, byDefault.effectiveDelay(100))
+    }
+
+    @Test
+    fun onlyMessageDatabaseChangesAreCountedAndForwarded() {
+        val watchers = FakeWatchers()
+        val realtime = RealtimeWatch(envOf(), watchers::watch)
+        var called = 0
+        assertTrue(realtime.start(tempDir("realtime").path) { called++ })
+        val watcher = watchers.created.single()
+        assertEquals(0L, realtime.lastEventAtMs)
+
+        watcher.onFile("KakaoTalk.db-shm")
+        watcher.onFile("other.db")
+        watcher.onFile(null)
+        assertEquals(0, called)
+        assertEquals(0L, realtime.events.get())
+        assertEquals(0L, realtime.lastEventAtMs)
+
+        val before = System.currentTimeMillis()
+        watcher.onFile("KakaoTalk.db-wal")
+        watcher.onFile("KakaoTalk.db")
+        assertEquals(2, called)
+        assertEquals(2L, realtime.events.get())
+        assertTrue(realtime.lastEventAtMs >= before)
+    }
+
+    @Test
+    fun aFailingCallbackDoesNotBreakTheWatch() {
+        val watchers = FakeWatchers()
+        val realtime = RealtimeWatch(envOf(), watchers::watch)
+        assertTrue(realtime.start(tempDir("realtime").path) { throw IllegalStateException("scheduler is gone") })
+
+        // inotify 스레드로 예외가 올라가면 감시가 죽는다 — 삼키고 계속 센다.
+        watchers.created.single().onFile("KakaoTalk.db-wal")
+        watchers.created.single().onFile("KakaoTalk.db-wal")
+
+        assertEquals(2L, realtime.events.get())
+        assertTrue(realtime.active)
+    }
+
+    @Test
+    fun startingAgainReplacesTheWatch() {
+        val watchers = FakeWatchers()
+        val realtime = RealtimeWatch(envOf(), watchers::watch)
+        val first = tempDir("realtime")
+        val second = tempDir("realtime")
+
+        assertTrue(realtime.start(first.path) {})
+        assertTrue(realtime.start(second.path) {})
+
+        assertEquals(listOf(first, second), watchers.created.map { it.dir })
+        assertEquals(1, watchers.created[0].stops)
+        assertEquals(0, watchers.created[1].stops)
+        assertEquals(second.path, realtime.watchedDir)
+
+        // 바꿔 걸다 실패하면 앞의 감시는 이미 풀렸으므로 폴링으로 돌아간다.
+        assertFalse(realtime.start("/nonexistent/iris-ex-test") {})
+        assertEquals(1, watchers.created[1].stops)
+        assertFalse(realtime.active)
+    }
+
+    @Test
+    fun stopReleasesTheWatchAndIsSafeToRepeat() {
+        val watchers = FakeWatchers()
+        val realtime = RealtimeWatch(envOf(), watchers::watch)
+
+        realtime.stop() // 시작한 적이 없어도 괜찮다
+        assertTrue(realtime.start(tempDir("realtime").path) {})
+        realtime.stop()
+        realtime.stop()
+
+        assertEquals(1, watchers.created.single().stops)
+        assertFalse(realtime.active)
+        assertEquals("polling (watch failed)", realtime.mode())
+        assertEquals(100L, realtime.effectiveDelay(100))
+    }
+
+    @Test
+    fun stopSwallowsAWatcherThatFailsToStop() {
+        val realtime = RealtimeWatch(envOf()) { _, _ -> DirWatcher { throw IllegalStateException("already closed") } }
+        assertTrue(realtime.start(tempDir("realtime").path) {})
+
+        realtime.stop()
+
+        assertFalse(realtime.active)
+    }
+
+    // ── 실제 구현: android.os.FileObserver ────────────────────────────────
+    //
+    // 단위 테스트의 android.jar 는 구현이 빈 스텁이다(gradle/ex-coverage.gradle.kts 의 isReturnDefaultValues).
+    // 여기서 확인하는 것은 우리 쪽 연결뿐이다 — 이벤트의 파일 이름이 그대로 넘어오는지, 마스크가 맞는지.
+    // inotify 가 실제로 이벤트를 주는지는 기기·redroid 에서 확인한다 (docs/ROADMAP.md).
+
+    @Test
+    fun inotifyWatcherForwardsTheChangedFileName() {
+        val seen = ArrayList<String?>()
+        val watcher = InotifyWatcher(tempDir("realtime")) { seen += it }
+
+        watcher.onEvent(FileObserver.MODIFY, "KakaoTalk.db-wal")
+        watcher.onEvent(FileObserver.CLOSE_WRITE, null)
+        watcher.stop()
+
+        assertEquals(listOf("KakaoTalk.db-wal", null), seen)
+    }
+
+    @Test
+    fun inotifyMaskCoversWritesAndNewFiles() {
+        assertEquals(
+            FileObserver.MODIFY or FileObserver.CLOSE_WRITE or FileObserver.CREATE or FileObserver.MOVED_TO,
+            INOTIFY_MASK
+        )
+        // 읽기만 해도 오는 이벤트(ACCESS, OPEN)는 보지 않는다 — -shm 처럼 조회 때마다 폴링을 깨우게 된다.
+        assertEquals(0, INOTIFY_MASK and (FileObserver.ACCESS or FileObserver.OPEN))
+    }
+
+    @Test
+    fun theDaemonInstanceUsesTheProcessEnvironmentAndInotify() {
+        assertEquals(RealtimePolicy.parseEnabled(System.getenv("IRIS_REALTIME")), Realtime.enabled)
+        var called = 0
+        try {
+            assertEquals(Realtime.enabled, Realtime.start(tempDir("realtime").path) { called++ })
+            assertEquals(Realtime.enabled, Realtime.active)
+            assertEquals(0, called)
+        } finally {
+            Realtime.stop()
+        }
         assertFalse(Realtime.active)
-        assertTrue(Realtime.lastError != null)
-        assertEquals("polling (watch failed)", Realtime.mode())
-        Realtime.stop()
+    }
+
+    /** 감시를 거는 대신 기록만 하는 가짜 — 테스트가 [Watch.onFile] 로 파일 변경을 흉내 낸다. */
+    private class FakeWatchers {
+        class Watch(val dir: File, val onFile: (String?) -> Unit) : DirWatcher {
+            var stops = 0
+            override fun stop() {
+                stops++
+            }
+        }
+
+        val created = ArrayList<Watch>()
+
+        fun watch(dir: File, onFile: (String?) -> Unit): DirWatcher = Watch(dir, onFile).also { created += it }
     }
 }

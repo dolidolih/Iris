@@ -32,7 +32,7 @@ upstream Iris 에도 해당하는 버그 수정·개선은 **upstream 에 먼저
 ```bash
 ./gradlew :app:testDebugUnitTest   # 단위 테스트 (JVM, 기기 필요 없음)
 ./gradlew :app:exCoverageReport    # ex/ 커버리지 보고서 → app/build/reports/ex-coverage/html/index.html
-./gradlew :app:exCoverageVerify    # ex/ 줄 커버리지가 하한(90%) 아래면 실패
+./gradlew :app:exCoverageVerify    # ex/ 줄·분기 커버리지가 하한(100%) 아래면 실패
 ./gradlew :app:assembleDebug       # APK → output/Iris-debug.apk
 ```
 
@@ -48,11 +48,18 @@ Android SDK 가 없어도 기여할 수 있습니다. 브랜치를 올려 PR 을
   테스트를 넣어 주세요.
 - 테스트는 JUnit 4 로 `app/src/test/java/party/qwer/iris/ex/` 에 씁니다. HTTP 동작은 Ktor 테스트 호스트
   (`testApplication`)로 확인합니다([`ExServerTest.kt`](./app/src/test/java/party/qwer/iris/ex/ExServerTest.kt)).
-- 환경변수·작업 폴더·APK 자산처럼 기기에만 있는 것은 생성자 인자로 받게 만들어(`TokenAuth`, `TlsSetup`, `ExDeps`)
+- 환경변수·작업 폴더·APK 자산처럼 기기에만 있는 것은 생성자 인자로 받게 만들어(`TokenAuth`, `TlsSetup`, `RealtimeWatch`, `ExDeps`)
   테스트에서 가짜 값을 넣습니다. 커버리지 제외 주석으로 수치를 맞추지 않습니다.
 - 커버리지 수치는 **ex/ 코드만** 셉니다. upstream 코드는 upstream 에서 관리하고 대부분 실제 기기가 있어야 돌아서
-  넣지 않습니다([codecov.yml](./codecov.yml)). Android 에만 있는 부분(`FileObserver` 로 파일 감시를 거는 코드)은
-  단위 테스트로 잴 수 없어 빠져 있습니다 — 이런 부분을 고치면 실제 기기나 redroid 에서 확인한 내용을 PR 에 적어 주세요.
+  넣지 않습니다([codecov.yml](./codecov.yml)).
+- **ex/ 는 줄과 분기 모두 100% 를 유지합니다.** CI 의 `exCoverageVerify` 가 하한으로 강제합니다. 지나갈 수 없는 분기가
+  생기면 제외하지 말고 그 분기가 없도록 코드를 고쳐 주세요(죽은 방어 코드, `?.` 연쇄가 만드는 가짜 분기 등).
+- Android 에 닿는 코드는 작은 클래스 하나로 떼어 주입합니다(`InotifyWatcher` ← `DirWatcher`). 단위 테스트의 android.jar 는
+  빈 스텁이라(`isReturnDefaultValues`) 거기서 확인되는 것은 우리 쪽 연결뿐입니다 — 이런 부분을 고치면 실제 기기나
+  redroid 에서 확인한 내용을 PR 에 적어 주세요.
+- 기본 연결(`ExDeps.default`, `IrisAuth.instance`, `Realtime`)은
+  [`DefaultWiringTest.kt`](./app/src/test/java/party/qwer/iris/ex/DefaultWiringTest.kt) 가 가짜 없이 확인합니다. Gradle 이
+  테스트에 `IRIS_WORK_DIR`·`IRIS_CONFIG_PATH` 를 빌드 폴더로 주고 `assets/` 를 클래스패스에 올립니다.
 
 ## 커밋
 

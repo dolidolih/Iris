@@ -52,7 +52,9 @@ class ExServerTest {
         vararg env: Pair<String, String>,
         tlsDir: File? = null,
         pollingRateMs: Long = 100,
-        tokenFile: File? = null
+        tokenFile: File? = null,
+        // 감시를 걸지 않은 상태 — 기기 밖이거나 inotify 가 실패한 데몬과 같다.
+        realtime: RealtimeWatch = RealtimeWatch(envOf()) { _, _ -> error("no file watch in this test") }
     ): ExDeps {
         val lookup = envOf(*env)
         return ExDeps(
@@ -61,7 +63,8 @@ class ExServerTest {
             tls = TlsSetup(lookup, { tlsDir }),
             asset = assets,
             pollingRateMs = { pollingRateMs },
-            botId = { 1234567890123456789L }
+            botId = { 1234567890123456789L },
+            realtime = realtime
         )
     }
 
@@ -210,7 +213,7 @@ class ExServerTest {
 
         val realtime = info["realtime"]!!.jsonObject
         assertTrue(realtime.keys.containsAll(setOf("mode", "active", "effective_poll_ms", "events", "pokes")))
-        // 기기 밖에서는 파일 감시가 걸리지 않으므로 설정한 폴링 간격 그대로다.
+        // 파일 감시가 걸려 있지 않으므로 설정한 폴링 간격 그대로다.
         assertEquals(false, realtime["active"]!!.jsonPrimitive.boolean)
         assertEquals(100L, realtime["effective_poll_ms"]!!.jsonPrimitive.long)
         assertTrue(realtime["mode"]!!.jsonPrimitive.content.startsWith("polling"))
@@ -239,6 +242,80 @@ class ExServerTest {
     fun unsetPollingRateIsReportedAsOneSecond() {
         assertEquals(1000L, ExServer.info(deps("IRIS_TOKEN" to token, pollingRateMs = 0)).realtime.effective_poll_ms)
         assertEquals(250L, ExServer.info(deps("IRIS_TOKEN" to token, pollingRateMs = 250)).realtime.effective_poll_ms)
+    }
+
+    @Test
+    fun exInfoReportsALiveFileWatch() {
+        val dir = tempDir("realtime")
+        lateinit var fileChanged: (String?) -> Unit
+        val realtime = RealtimeWatch(envOf()) { _, onFile -> fileChanged = onFile; DirWatcher {} }
+        val deps = deps("IRIS_TOKEN" to token, realtime = realtime)
+
+        val idle = ExServer.info(deps).realtime
+        assertEquals(ExRealtimeInfo("polling (watch failed)", false, 100, null, 0, 0, null, null), idle)
+
+        assertTrue(realtime.start(dir.path) {})
+        fileChanged("KakaoTalk.db-wal")
+        realtime.pokes.incrementAndGet()
+        val live = ExServer.info(deps).realtime
+
+        assertEquals("inotify", live.mode)
+        assertTrue(live.active)
+        // 감시 중에는 폴링이 안전망 간격으로 늦춰진다.
+        assertEquals(RealtimePolicy.DEFAULT_FALLBACK_MS, live.effective_poll_ms)
+        assertEquals(dir.path, live.watched_dir)
+        assertEquals(1L, live.events)
+        assertEquals(1L, live.pokes)
+        assertEquals(realtime.lastEventAtMs, live.last_event_at_ms)
+        assertNull(live.error)
+
+        assertFalse(realtime.start("/nonexistent/iris-ex-test") {})
+        assertTrue(ExServer.info(deps).realtime.error!!.startsWith("not a directory"))
+    }
+
+    @Test
+    fun exInfoJsonRoundTripsAndOptionalFieldsMayBeAbsent() {
+        // 대시보드와 클라이언트가 읽는 필드 이름이 계약이다 — 이름이 바뀌면 여기서 깨진다.
+        val full = ExInfoResponse(
+            name = "Iris-EX",
+            version = "0.1.0",
+            auth = ExAuthInfo(enabled = true, source = "file"),
+            tls = ExTlsInfo(true, "self-signed", "AB:CD", 4102444800000, 3001),
+            realtime = ExRealtimeInfo("inotify", true, 1000, "/data/db", 7, 5, 1700000000000, null),
+            query_write_enabled = false,
+            bot_id = "1234567890123456789"
+        )
+        val compact = Json.encodeToString(ExInfoResponse.serializer(), full)
+        assertEquals(full, Json.decodeFromString(ExInfoResponse.serializer(), compact))
+        assertFalse(compact.contains("\"error\""))
+        val everything = Json { encodeDefaults = true }.encodeToString(ExInfoResponse.serializer(), full)
+        assertTrue(everything.contains("\"error\":null"))
+        assertEquals(full, Json.decodeFromString(ExInfoResponse.serializer(), everything))
+
+        assertEquals(ExTlsInfo(enabled = false), Json.decodeFromString(ExTlsInfo.serializer(), """{"enabled":false}"""))
+        assertEquals(ExTlsInfo(false, null, null, null, null), ExTlsInfo(enabled = false))
+        // 값이 없는 선택 필드는 응답에서 빠진다 (ktor 의 기본 Json 설정).
+        assertEquals("""{"enabled":false}""", Json.encodeToString(ExTlsInfo.serializer(), ExTlsInfo(enabled = false)))
+        assertEquals(
+            """{"mode":"inotify","active":true,"effective_poll_ms":1000,"events":2,"pokes":1}""",
+            Json.encodeToString(ExRealtimeInfo.serializer(), ExRealtimeInfo("inotify", true, 1000, null, 2, 1, null, null))
+        )
+        assertEquals(
+            ExRealtimeInfo(mode = "inotify", active = true, effective_poll_ms = 1000, events = 2, pokes = 1),
+            Json.decodeFromString(
+                ExRealtimeInfo.serializer(),
+                """{"mode":"inotify","active":true,"effective_poll_ms":1000,"events":2,"pokes":1}"""
+            )
+        )
+        assertEquals(
+            ExAuthInfo(false, "none"),
+            Json.decodeFromString(ExAuthInfo.serializer(), """{"source":"none","enabled":false}""")
+        )
+        // 필수 필드가 빠진 응답은 읽지 않는다.
+        assertTrue(runCatching { Json.decodeFromString(ExAuthInfo.serializer(), """{"enabled":true}""") }.isFailure)
+        assertTrue(runCatching { Json.decodeFromString(ExTlsInfo.serializer(), "{}") }.isFailure)
+        assertTrue(runCatching { Json.decodeFromString(ExRealtimeInfo.serializer(), """{"mode":"inotify"}""") }.isFailure)
+        assertTrue(runCatching { Json.decodeFromString(ExInfoResponse.serializer(), """{"name":"Iris-EX"}""") }.isFailure)
     }
 
     @Test

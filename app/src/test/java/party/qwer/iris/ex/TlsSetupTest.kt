@@ -137,6 +137,27 @@ class TlsSetupTest {
     }
 
     @Test
+    fun failsClosedWhenTheCertificateCannotBeStored() {
+        // cert.pem 자리에 비어 있지 않은 폴더가 있다 — 임시 파일은 써지지만 그 자리로 옮길 수 없다.
+        val dir = tempDir("tls")
+        val occupied = File(dir, "cert.pem").apply { mkdir() }
+        File(occupied, "keep").writeText("x")
+        val tls = TlsSetup(envOf(on), { dir })
+
+        assertNull(tls.material())
+        assertTrue(tls.lastError, tls.lastError!!.startsWith("IllegalStateException: cannot write"))
+        assertFalse(File(dir, "key.pem").exists())
+    }
+
+    @Test
+    fun blankCertificatePathsMeanSelfSigned() {
+        val dir = tempDir("tls")
+        val tls = TlsSetup(envOf(on, "IRIS_TLS_CERT" to "  ", "IRIS_TLS_KEY" to ""), { dir })
+
+        assertEquals("self-signed", tls.material()!!.source)
+    }
+
+    @Test
     fun failsClosedWithoutAWorkDir() {
         val tls = TlsSetup(envOf(on), { null })
 
@@ -254,7 +275,7 @@ class TlsSetupTest {
         // subjectAltName 이 64KB 를 넘으면 DER 길이가 3바이트가 된다.
         val names = (1..3000).map { "host-%05d.iris.example.com".format(it) } + "host-00001.iris.example.com"
         val made = SelfSignedCert.generate("big", names)
-        val cert = Pem.certificates(Pem.encode("CERTIFICATE", made.certificateDer)).single() as X509Certificate
+        val cert = Pem.certificates(Pem.encode("CERTIFICATE", made.certificateDer)).single()
 
         cert.verify(made.keyPair.public)
         assertTrue(made.certificateDer.size > 0x10000)

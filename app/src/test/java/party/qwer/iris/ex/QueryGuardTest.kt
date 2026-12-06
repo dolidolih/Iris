@@ -62,6 +62,33 @@ class QueryGuardTest {
         assertEquals("a  ", QueryGuard.strip("a [never closed"))
         assertEquals("a  ", QueryGuard.strip("a -- to the end"))
         assertEquals("a - b / c", QueryGuard.strip("a - b / c"))
+        // 문장 끝에 걸린 기호 하나는 주석·리터럴의 시작이 아니다.
+        assertEquals("a -", QueryGuard.strip("a -"))
+        assertEquals("a /", QueryGuard.strip("a /"))
+        assertEquals("a / b", QueryGuard.strip("a / b"))
+        assertEquals("a  ", QueryGuard.strip("a 'closed at the very end'"))
+        assertEquals("a  ", QueryGuard.strip("a 'ends inside an escape''"))
+    }
+
+    @Test
+    fun nothingToRunIsNotARead() {
+        assertFalse(QueryGuard.isReadOnly(""))
+        assertFalse(QueryGuard.isReadOnly("   "))
+        assertFalse(QueryGuard.isReadOnly("-- only a comment"))
+        assertFalse(QueryGuard.isReadOnly("'SELECT 1'"))
+    }
+
+    @Test
+    fun withAndExplainAreReadsOnlyWithoutAWriteBehindThem() {
+        assertTrue(QueryGuard.isReadOnly("WITH t AS (SELECT 1) SELECT * FROM t"))
+        assertTrue(QueryGuard.isReadOnly("WITH t AS (SELECT replace(a, 'x', 'y') FROM s) SELECT * FROM t"))
+        assertTrue(QueryGuard.isReadOnly("EXPLAIN QUERY PLAN SELECT 1"))
+        assertFalse(QueryGuard.isReadOnly("WITH t AS (SELECT 1) INSERT INTO s SELECT * FROM t"))
+        assertFalse(QueryGuard.isReadOnly("WITH t AS (SELECT 1) UPDATE s SET a = 1"))
+        assertFalse(QueryGuard.isReadOnly("WITH t AS (SELECT 1) DELETE FROM s"))
+        assertFalse(QueryGuard.isReadOnly("WITH t AS (SELECT 1) REPLACE INTO s SELECT * FROM t"))
+        assertFalse(QueryGuard.isReadOnly("EXPLAIN DELETE FROM s"))
+        assertFalse(QueryGuard.isReadOnly("EXPLAIN UPDATE s SET a = 1"))
     }
 
     @Test

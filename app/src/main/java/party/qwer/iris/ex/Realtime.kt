@@ -19,22 +19,66 @@ import java.util.concurrent.atomic.AtomicLong
  * 놓친 이벤트를 위해 느린 간격([fallbackDelayMs])으로 남긴다.
  *
  * `IRIS_REALTIME=off` 로 끄면 upstream 과 똑같이 동작한다.
+ *
+ * 데몬이 쓰는 하나뿐인 인스턴스다 — 프로세스 환경변수와 inotify([InotifyWatcher])로 만든다.
+ * 동작은 전부 [RealtimeWatch] 에 있다.
  */
-object Realtime {
-    val enabled: Boolean = RealtimePolicy.parseEnabled(System.getenv("IRIS_REALTIME"))
+object Realtime : RealtimeWatch(System::getenv, ::InotifyWatcher)
+
+/** 걸려 있는 디렉터리 감시 하나. [stop] 으로 푼다. */
+fun interface DirWatcher {
+    fun stop()
+}
+
+/**
+ * [DirWatcher] 의 실제 구현 — `android.os.FileObserver`(inotify).
+ *
+ * Android 에 닿는 코드는 이 클래스뿐이다. 바뀐 파일 이름을 [onFile] 로 넘기기만 하고,
+ * 어떤 파일을 볼지·몇 번 왔는지 같은 판단은 [RealtimeWatch] 가 한다.
+ */
+@Suppress("DEPRECATION")
+internal class InotifyWatcher(dir: File, private val onFile: (String?) -> Unit) :
+    FileObserver(dir.path, INOTIFY_MASK), DirWatcher {
+    init {
+        startWatching()
+    }
+
+    override fun onEvent(event: Int, path: String?) = onFile(path)
+
+    override fun stop() = stopWatching()
+}
+
+/** 쓰기·닫기·새 파일·옮겨 온 파일 — WAL/저널이 만들어지거나 바뀌는 경우 전부. */
+internal const val INOTIFY_MASK =
+    FileObserver.MODIFY or FileObserver.CLOSE_WRITE or FileObserver.CREATE or FileObserver.MOVED_TO
+
+/**
+ * 파일 감시의 상태와 판단.
+ *
+ * 환경변수와 "디렉터리 감시를 거는 방법"을 밖에서 받는다 — 데몬은 [Realtime] 하나만 쓰고,
+ * 단위 테스트는 가짜 환경변수와 가짜 감시기로 켜짐/꺼짐/실패/이벤트 경로를 확인한다.
+ *
+ * @param env 환경변수 조회 (`System::getenv`)
+ * @param watch 디렉터리에 감시를 걸고 바뀐 파일 이름을 콜백으로 넘기는 함수. 실패하면 예외.
+ */
+open class RealtimeWatch(
+    env: (String) -> String?,
+    private val watch: (File, (String?) -> Unit) -> DirWatcher
+) {
+    val enabled: Boolean = RealtimePolicy.parseEnabled(env("IRIS_REALTIME"))
 
     private val fallbackDelayMs: Long =
-        RealtimePolicy.parseFallbackMs(System.getenv("IRIS_REALTIME_FALLBACK_MS"))
+        RealtimePolicy.parseFallbackMs(env("IRIS_REALTIME_FALLBACK_MS"))
 
     @Volatile
-    private var observer: FileObserver? = null
+    private var watcher: DirWatcher? = null
 
     @Volatile
     var watchedDir: String? = null
         private set
 
     /** 감시가 실제로 걸려 있는가. false 면 폴링만으로 동작한다. */
-    val active: Boolean get() = observer != null
+    val active: Boolean get() = watcher != null
 
     val events = AtomicLong()
     val pokes = AtomicLong()
@@ -65,19 +109,7 @@ object Realtime {
             return false
         }
         return try {
-            val mask = FileObserver.MODIFY or FileObserver.CLOSE_WRITE or
-                FileObserver.CREATE or FileObserver.MOVED_TO
-            @Suppress("DEPRECATION")
-            val created = object : FileObserver(dir.path, mask) {
-                override fun onEvent(event: Int, path: String?) {
-                    if (!ChangeFilter.isRelevant(path)) return
-                    events.incrementAndGet()
-                    lastEventAtMs = System.currentTimeMillis()
-                    runCatching(onChange)
-                }
-            }
-            created.startWatching()
-            observer = created
+            watcher = watch(dir) { name -> onFileChanged(name, onChange) }
             watchedDir = dir.path
             lastError = null
             println("Realtime: watching ${dir.path} (fallback poll ${fallbackDelayMs}ms)")
@@ -89,10 +121,19 @@ object Realtime {
         }
     }
 
+    /** 감시기가 알려 온 파일 변경 하나. 메시지 DB 파일일 때만 세고 [onChange] 를 부른다. */
+    private fun onFileChanged(name: String?, onChange: () -> Unit) {
+        if (!ChangeFilter.isRelevant(name)) return
+        events.incrementAndGet()
+        lastEventAtMs = System.currentTimeMillis()
+        runCatching(onChange)
+    }
+
     @Synchronized
     fun stop() {
-        runCatching { observer?.stopWatching() }
-        observer = null
+        val current = watcher
+        watcher = null
+        if (current != null) runCatching(current::stop)
     }
 
     /**
