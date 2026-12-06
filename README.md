@@ -26,8 +26,9 @@
 > every route, a read-only `/query` by default, optional HTTPS/WSS, and a rewritten dashboard. Upstream changes
 > are merged daily by an automated pull request. Documentation is in Korean; issues in English are welcome.
 
-**상태: 0.1 (개발 중).** 단위 테스트와 APK 빌드는 CI 에서 확인합니다. 실시간 감지와 TLS 는 실제 기기·redroid
-에서의 검증이 아직 남아 있습니다 — 진행 상황은 [ROADMAP](docs/ROADMAP.md) 에 적습니다.
+**상태: 0.1 (개발 중).** 단위 테스트와 APK 빌드는 CI 에서 확인합니다. 실시간 감지·인증·TLS·대시보드는
+redroid 14 (x86_64) 에서 가짜 카카오톡 데이터로 확인했습니다 ([기기 검증](docs/VERIFICATION.md)). 로그인한 진짜
+카카오톡, ARM64, 실제 기기에서의 확인은 아직 남아 있습니다 — 진행 상황은 [ROADMAP](docs/ROADMAP.md) 에 적습니다.
 
 커버리지 배지는 **Iris-EX 가 더한 코드(`party/qwer/iris/ex/`)만** 잰 수치입니다. upstream 코드(약 7천 줄)는
 upstream 에서 관리하고 대부분 실제 기기가 있어야 돌아서 넣지 않았습니다. 저장소 전체 커버리지가 아닙니다
@@ -98,6 +99,7 @@ redroid 설치, 카카오톡 설치, 봇 프로젝트 생성까지 한 번에 �
 | `IRIS_QUERY_WRITE` | `off` | `on` 이면 `/query` 에서 쓰기 SQL 허용 |
 | `IRIS_REALTIME` | `on` | `off` 면 upstream 처럼 폴링만 사용 |
 | `IRIS_REALTIME_FALLBACK_MS` | `1000` | 파일 감시가 살아 있을 때의 안전망 폴링 간격 |
+| `IRIS_REALTIME_RECHECK_MS` | `2,5,12,30,80,200,500` | 파일이 바뀐 뒤 다시 확인하는 시점(ms). 커밋은 쓰기보다 조금 늦게 보이기 때문입니다. `off` 면 한 번만 확인 |
 | `IRIS_TLS` | `off` | `on` 이면 HTTPS/WSS 로 엽니다 (평문 포트는 닫힘) |
 | `IRIS_TLS_CERT`, `IRIS_TLS_KEY` | (없음) | PEM 인증서·키(PKCS#8) 경로. 없으면 자체 서명 인증서 생성 |
 | `IRIS_TLS_NAMES` | (없음) | 자체 서명 인증서에 넣을 호스트 이름/IP (쉼표 구분) |

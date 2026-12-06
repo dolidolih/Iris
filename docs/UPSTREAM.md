@@ -36,7 +36,7 @@ upstream 파일에서 고친 곳 전부입니다. 충돌이 나면 이 표대로
 확인: `git diff upstream/main -- app/src/main/java/party/qwer/iris ':!app/src/main/java/party/qwer/iris/ex' app/build.gradle.kts build.gradle.kts gradle/libs.versions.toml`
 의 결과가 위 표와 같아야 합니다.
 
-그 밖에 upstream 과 다른 파일: `README.md`(우리 것), `.gitattributes`, `.github/`, `scripts/`, `docs/`,
+그 밖에 upstream 과 다른 파일: `README.md`(우리 것), `.gitattributes`, `.github/`, `scripts/`, `tools/`, `docs/`,
 `gradle/ex-coverage.gradle.kts`, `codecov.yml`, 그리고 저장소 운영 문서(`SECURITY.md`, `CONTRIBUTING.md`,
 `GOVERNANCE.md`, `CODE_OF_CONDUCT.md`). 모두 upstream 에 없는 파일이라 충돌하지 않습니다.
 

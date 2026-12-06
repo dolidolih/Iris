@@ -22,21 +22,25 @@
 - [x] 문서: README, API 레퍼런스, 구조, 보안
 - [x] CI: 단위 테스트 + APK 빌드, 태그 릴리스
 - [x] ex/ 코드 커버리지 측정(JaCoCo → Codecov)과 하한, CodeQL, OpenSSF Scorecard, Dependabot
-- [ ] **기기 검증** — 아래 "검증해야 할 것". 이게 끝나야 0.1 을 릴리스합니다.
+- [ ] **기기 검증** — 아래 표. redroid(x86_64)에서 가짜 데이터로 확인할 수 있는 것은 끝났고,
+      진짜 카카오톡이 있어야 하는 것이 남았습니다. 이게 끝나야 0.1 을 릴리스합니다.
 
-### 검증해야 할 것
+### 기기 검증
 
-코드와 단위 테스트는 있지만 실제 안드로이드에서 돌려 봐야 아는 것들입니다.
+2026-12-07, redroid 14 (x86_64, Ubuntu 26.04 · 커널 7.0) 에서 가짜 카카오톡 데이터(픽스처)로 확인했습니다.
+방법·숫자·다시 돌리는 법은 [VERIFICATION.md](VERIFICATION.md) 에 있습니다.
 
-| 항목 | 확인 방법 | 걱정되는 점 |
+| 항목 | 상태 | 결과 |
 |---|---|---|
-| inotify 가 `app_process` 에서 동작 | `/ex/info` 의 `realtime.active`, 메시지를 받을 때 `events` 가 오르는지 | `FileObserver` 는 Looper 없이도 돌지만 `app_process` 에서 확인 필요 |
-| `/data_mirror` 경로에서의 inotify | `KAKAOTALK_APP_UID` 를 준 환경에서 같은 확인 | 다른 마운트로 본 같은 파일의 이벤트가 오는지 |
-| 지연 측정 | 메시지 `created_at` 대신 수신 시각 차이를 100건 측정, upstream 과 비교 | — |
-| 카카오톡이 WAL 모드가 아닌 경우 | `-journal`·본 파일 변경도 보고 있으므로 동작해야 함 | 버전별 차이 |
-| Netty TLS 가 안드로이드에서 동작 | `IRIS_TLS=on` 으로 `curl -k https://…/healthz`, `wss` 연결 | Netty 의 JDK SSL 경로가 Conscrypt 와 맞는지. HTTP/2 는 꺼 둠 |
-| 자체 서명 인증서 생성 | 기기에서 생성 → `openssl s_client` 로 지문 비교 | 기기의 EC 키 생성·서명 |
-| redroid(x86_64, arm64) | 위 전부 | — |
+| inotify 가 `app_process` 에서 동작 | 확인 (픽스처) | `realtime.active` 가 `true`, 메시지마다 `events`·`pokes` 가 오름 |
+| `/data_mirror` 경로에서의 inotify | 확인 (픽스처) | `KAKAOTALK_APP_UID=0` 으로 미러 경로를 감시, 다른 마운트로 쓴 변경도 이벤트로 옴 |
+| 지연 측정 | 확인 (픽스처) | 커밋 → `/ws` 프레임: 중앙값 4.2ms · p95 5.2ms (200건). upstream 방식 100ms 폴링은 49ms · 88ms. **고친 것**: 커밋마다 fsync 하는 쓰기는 처음에 약 0.8초 걸렸음 — 변경 뒤 다시 확인하도록 수정 |
+| 카카오톡이 WAL 모드가 아닌 경우 | 확인 (픽스처) | 롤백 저널에서 중앙값 4.1ms, 500건 연속에도 빠짐·중복 없음 |
+| Netty TLS 가 안드로이드에서 동작 | 확인 | TLS 1.3 으로 `https`·`wss` 동작, 평문 포트 닫힘, `IRIS_TLS_PLAIN_PORT` 동작 |
+| 자체 서명 인증서 생성 | 확인 | 기기에서 생성, `openssl s_client` 지문 = `/ex/info` 지문, 다시 띄워도 같은 인증서 |
+| redroid x86_64 | 확인 (픽스처) | 위 전부 |
+| redroid arm64, 실제 기기 | **미확인** | 해당 환경 없음 |
+| 진짜 카카오톡으로 위 전부 (실제 행 복호화, 카카오톡의 저널 방식·fsync 여부, 메시지 전송) | **미확인** | 로그인한 카카오톡이 있어야 함 |
 
 ## 0.2 — 운영 관측과 안정성
 

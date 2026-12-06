@@ -601,7 +601,7 @@ report.meta = {
   android_abis: prop('ro.product.cpu.abilist'),
   android_fingerprint: prop('ro.build.fingerprint'),
   sqlite: android.sh('sqlite3 -version').out.split(' ')[0],
-  filesystem: android.sh(`stat -f -c %T /data`).out,
+  filesystem: android.sh(`grep ' /data ' /proc/mounts | head -1 | cut -d' ' -f3`).out,
   apk_sha256: createHash('sha256').update(readFileSync(apk)).digest('hex'),
   samples,
   node: process.version,

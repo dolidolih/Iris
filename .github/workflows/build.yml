@@ -28,6 +28,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       - name: Unit tests
         run: ./gradlew :app:testDebugUnitTest --no-daemon
+      # 기기 검증 도구(tools/fixture)의 암호화·SQL 생성 테스트. 기기 없이 돕니다 (docs/VERIFICATION.md).
+      - name: Fixture tool tests
+        run: node --test "tools/fixture/test/*.test.mjs"
       # 커버리지는 우리 코드(party/qwer/iris/ex/**)만 잽니다 — gradle/ex-coverage.gradle.kts, codecov.yml 참고.
       - name: Coverage report (ex/)
         run: |
