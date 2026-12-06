@@ -31,11 +31,17 @@ upstream 파일에서 고친 곳 전부입니다. 충돌이 나면 이 표대로
 | `IrisServer.kt` | `routing {` 첫 줄 | `ex.ExServer.routes(this)` |
 | `IrisServer.kt` | `/dashboard` 의 `get` | `ex.ExServer.dashboardHtml()` 을 응답, upstream 화면은 `get("classic")` 으로 |
 | `IrisServer.kt` | `queryOne()` | `ex.QueryGuard.check(sql)` |
+| `app/build.gradle.kts` | `plugins { }` 블록 다음 (기존 줄은 건드리지 않고 한 줄만 추가) | `apply(from = "../gradle/ex-coverage.gradle.kts")` — 테스트 전용 의존성(`ktor-server-test-host`)과 ex/ JaCoCo 커버리지 작업. 내용은 전부 `gradle/ex-coverage.gradle.kts`(우리 파일)에 있고 `gradle/libs.versions.toml` 은 고치지 않음 |
 
-확인: `git diff upstream/main -- app/src/main/java/party/qwer/iris ':!app/src/main/java/party/qwer/iris/ex'`
+확인: `git diff upstream/main -- app/src/main/java/party/qwer/iris ':!app/src/main/java/party/qwer/iris/ex' app/build.gradle.kts build.gradle.kts gradle/libs.versions.toml`
 의 결과가 위 표와 같아야 합니다.
 
-그 밖에 upstream 과 다른 파일: `README.md`(우리 것), `.gitattributes`, `.github/`, `scripts/`, `docs/`.
+그 밖에 upstream 과 다른 파일: `README.md`(우리 것), `.gitattributes`, `.github/`, `scripts/`, `docs/`,
+`gradle/ex-coverage.gradle.kts`, `codecov.yml`, 그리고 저장소 운영 문서(`SECURITY.md`, `CONTRIBUTING.md`,
+`GOVERNANCE.md`, `CODE_OF_CONDUCT.md`). 모두 upstream 에 없는 파일이라 충돌하지 않습니다.
+
+Gradle 의존성 버전(`gradle/libs.versions.toml`)은 upstream 이 올립니다. Dependabot 은 Gradle 에 대해 보안
+업데이트만 엽니다(`.github/dependabot.yml`).
 
 ## 자동 동기화
 
@@ -43,12 +49,14 @@ upstream 파일에서 고친 곳 전부입니다. 충돌이 나면 이 표대로
 
 - 새 커밋이 없으면 아무것도 하지 않습니다.
 - 깨끗하게 합쳐지면 `sync/upstream-<커밋>` 브랜치를 올리고 PR 을 엽니다. `docs/upstream/README.md` 도
-  같이 갱신합니다. 이어서 그 브랜치에 `build` 워크플로를 실행합니다.
+  같이 갱신합니다. 이어서 그 브랜치에 `build` 와 `codeql` 워크플로를 실행합니다.
 - 충돌이 나면 충돌 파일 목록을 적은 이슈를 엽니다.
 
-PR 은 사람이 확인하고 merge 합니다(자동 merge 하지 않습니다). 확인할 것:
+PR 은 사람이 확인하고 **merge 커밋으로** 합칩니다(자동 merge 하지 않습니다. squash 하면 upstream 이력이 사라져
+다음 동기화가 전부 충돌합니다). 확인할 것:
 
-1. `build` 통과 (단위 테스트 + APK 빌드).
+1. `build` 와 CodeQL 통과 (단위 테스트 + ex/ 커버리지 하한 + APK 빌드). 동기화 PR 은 `GITHUB_TOKEN` 으로 열려
+   `pull_request` 워크플로가 저절로 돌지 않으므로, 스크립트가 두 워크플로를 동기화 브랜치에 직접 실행합니다.
 2. 위 연결 지점이 그대로인지.
 3. upstream 이 새 엔드포인트·환경변수를 넣었으면 `docs/API.md`·README 에 반영.
 4. upstream 이 서버 구성(`embeddedServer` 주변)이나 폴링 구조를 바꿨으면 실제 기기에서 확인.

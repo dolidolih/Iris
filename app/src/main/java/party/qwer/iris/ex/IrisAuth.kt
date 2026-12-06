@@ -29,12 +29,36 @@ object IrisAuth {
     /** 인증 없이 열어 두는 경로 — 생존 확인용, 아무 정보도 내주지 않는다. */
     const val HEALTH_PATH = "/healthz"
 
-    private const val MIN_TOKEN_LENGTH = 16
+    /** 데몬이 실제로 쓰는 인증 — 프로세스 환경변수와 작업 폴더(`<work dir>/token`)에서 만든다. */
+    internal val instance: TokenAuth by lazy {
+        TokenAuth(System::getenv) { WorkDirs.sub("")?.let { File(it, "token") } }
+    }
 
+    /** `Authorization: Bearer <token>` 에서 토큰만 꺼낸다. */
+    fun fromAuthorizationHeader(value: String?): String? {
+        val v = value?.trim() ?: return null
+        if (v.length < 8 || !v.substring(0, 7).equals("Bearer ", ignoreCase = true)) return null
+        return v.substring(7).trim().takeIf { it.isNotEmpty() }
+    }
+}
+
+/**
+ * 토큰 하나의 출처 결정과 비교.
+ *
+ * 환경변수와 기본 토큰 파일 위치를 밖에서 받는다 — 데몬은 [IrisAuth.instance] 하나만 쓰고,
+ * 단위 테스트는 가짜 환경변수와 임시 폴더로 만들어 env/파일/생성/거절 경로를 확인한다.
+ *
+ * @param env 환경변수 조회 (`System::getenv`)
+ * @param defaultTokenFile `IRIS_TOKEN_FILE` 이 없을 때 쓸 토큰 파일. 작업 폴더를 못 쓰면 null.
+ */
+class TokenAuth(
+    private val env: (String) -> String?,
+    private val defaultTokenFile: () -> File?
+) {
     val enabled: Boolean =
-        !System.getenv("IRIS_AUTH").orEmpty().trim().equals("off", ignoreCase = true)
+        !env("IRIS_AUTH").orEmpty().trim().equals("off", ignoreCase = true)
 
-    /** 토큰이 어디서 왔는가 — /process-status 진단용 (값은 아님). */
+    /** 토큰이 어디서 왔는가 (`env`·`file`·`generated`·`none`) — `/ex/info` 진단용, 값은 아님. */
     @Volatile
     var source: String = "none"
         private set
@@ -59,20 +83,13 @@ object IrisAuth {
         return MessageDigest.isEqual(expected, presented.toByteArray(Charsets.UTF_8))
     }
 
-    /** `Authorization: Bearer <token>` 에서 토큰만 꺼낸다. */
-    fun fromAuthorizationHeader(value: String?): String? {
-        val v = value?.trim() ?: return null
-        if (v.length < 8 || !v.substring(0, 7).equals("Bearer ", ignoreCase = true)) return null
-        return v.substring(7).trim().takeIf { it.isNotEmpty() }
-    }
-
     private fun resolveToken(): ByteArray? {
-        System.getenv("IRIS_TOKEN")?.trim()?.takeIf { it.isNotEmpty() }?.let { env ->
-            if (env.length < MIN_TOKEN_LENGTH) {
+        env("IRIS_TOKEN")?.trim()?.takeIf { it.isNotEmpty() }?.let { value ->
+            if (value.length < MIN_TOKEN_LENGTH) {
                 System.err.println("IrisAuth: IRIS_TOKEN is shorter than $MIN_TOKEN_LENGTH chars — refusing it")
             } else {
                 source = "env"
-                return env.toByteArray(Charsets.UTF_8)
+                return value.toByteArray(Charsets.UTF_8)
             }
         }
 
@@ -106,9 +123,8 @@ object IrisAuth {
     }
 
     private fun tokenFile(): File? {
-        System.getenv("IRIS_TOKEN_FILE")?.trim()?.takeIf { it.isNotEmpty() }?.let { return File(it) }
-        val dir = WorkDirs.sub("") ?: return null
-        return File(dir, "token")
+        env("IRIS_TOKEN_FILE")?.trim()?.takeIf { it.isNotEmpty() }?.let { return File(it) }
+        return defaultTokenFile()
     }
 
     private fun generate(): String {
@@ -123,5 +139,9 @@ object IrisAuth {
         f.setExecutable(false, false)
         f.setReadable(true, true)
         f.setWritable(true, true)
+    }
+
+    private companion object {
+        const val MIN_TOKEN_LENGTH = 16
     }
 }

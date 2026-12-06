@@ -1,0 +1,67 @@
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '41 3 * * 3' # 매주 수요일
+  # upstream-sync 가 만든 PR 은 GITHUB_TOKEN 으로 열려 pull_request 이벤트가 오지 않습니다.
+  # scripts/upstream-sync.sh 가 동기화 브랜치에 이 워크플로를 직접 실행합니다.
+  workflow_dispatch:
+
+permissions: read-all
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      security-events: write # 결과 업로드 (code scanning)
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Kotlin 은 빌드를 지켜봐야 분석할 수 있어 APK 를 직접 빌드합니다 (upstream 코드 포함 전체).
+          - language: java-kotlin
+            build-mode: manual
+          # 워크플로 파일 자체의 문제(권한, 입력 주입)
+          - language: actions
+            build-mode: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - if: matrix.build-mode == 'manual'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - if: matrix.build-mode == 'manual'
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          # 캐시에서 꺼낸 결과물로 컴파일을 건너뛰면 CodeQL 이 볼 것이 없습니다.
+          cache-disabled: true
+
+      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+
+      - if: matrix.build-mode == 'manual'
+        name: Build
+        run: ./gradlew :app:assembleDebug --no-daemon --no-build-cache
+
+      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:${{ matrix.language }}

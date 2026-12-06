@@ -1,5 +1,11 @@
 # Iris-EX
 
+[![build](https://github.com/delivery-junior/Iris-EX/actions/workflows/build.yml/badge.svg)](https://github.com/delivery-junior/Iris-EX/actions/workflows/build.yml)
+[![CodeQL](https://github.com/delivery-junior/Iris-EX/actions/workflows/codeql.yml/badge.svg)](https://github.com/delivery-junior/Iris-EX/actions/workflows/codeql.yml)
+[![coverage (ex/)](https://codecov.io/gh/delivery-junior/Iris-EX/graph/badge.svg)](https://codecov.io/gh/delivery-junior/Iris-EX)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/delivery-junior/Iris-EX/badge)](https://scorecard.dev/viewer/?uri=github.com/delivery-junior/Iris-EX)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue)](./LICENSE-MIT)
+
 카카오톡 안드로이드 앱의 DB 를 읽어 봇을 만들 수 있게 해 주는 데몬 [Iris](https://github.com/dolidolih/Iris) 를,
 **운영 서비스에 올릴 수 있게** 다듬은 fork 입니다. upstream 의 API 와 이벤트 형식은 그대로 두고
 그 위에 실시간 감지·인증·TLS·새 대시보드를 더했습니다.
@@ -13,6 +19,10 @@
 **상태: 0.1 (개발 중).** 단위 테스트와 APK 빌드는 CI 에서 확인합니다. 실시간 감지와 TLS 는 실제 기기·redroid
 에서의 검증이 아직 남아 있습니다 — 진행 상황은 [ROADMAP](docs/ROADMAP.md) 에 적습니다.
 
+커버리지 배지는 **Iris-EX 가 더한 코드(`party/qwer/iris/ex/`)만** 잰 수치입니다. upstream 코드(약 7천 줄)는
+upstream 에서 관리하고 대부분 실제 기기가 있어야 돌아서 넣지 않았습니다. 저장소 전체 커버리지가 아닙니다
+([codecov.yml](codecov.yml)).
+
 ## upstream Iris 와 다른 점
 
 | | upstream Iris | Iris-EX |
@@ -23,7 +33,7 @@
 | 전송 구간 | 평문 HTTP/WS | `IRIS_TLS=on` 으로 HTTPS/WSS. 인증서가 없으면 자체 서명 인증서를 만들고 지문을 알려 줌 |
 | 바인드 주소 | `0.0.0.0` 고정 | `IRIS_BIND_HOST` 로 지정 |
 | 대시보드 | 설정 폼 | 상태·최근 메시지·설정·테스트 전송·로그·제어를 한 화면에 (외부 리소스 없음, 라이트/다크) |
-| 빌드 | 수동 릴리스 | PR·push 마다 테스트 + APK 빌드, 태그로 릴리스 |
+| 빌드 | 수동 릴리스 | PR·push 마다 테스트 + APK 빌드 + CodeQL, 태그로 릴리스 |
 
 이벤트 형식(`{msg, room, sender, json}`)과 기존 엔드포인트는 바꾸지 않았습니다. 기존 클라이언트는
 **토큰만 보내면** 그대로 동작합니다.
@@ -93,6 +103,7 @@ upstream 의 환경변수(`IRIS_CONFIG_PATH`, `IRIS_WORK_DIR`, `KAKAOTALK_APP_UI
 - [upstream 따라가기](docs/UPSTREAM.md) — 합치는 규칙과 연결 지점 목록
 - [로드맵](docs/ROADMAP.md) — 다음에 할 일
 - [upstream README 사본](docs/upstream/README.md)
+- [기여하기](CONTRIBUTING.md) · [보안 정책·취약점 제보](SECURITY.md) · [운영 방식](GOVERNANCE.md) · [행동 강령](CODE_OF_CONDUCT.md)
 
 ## 빌드
 

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 보안 취약점 제보 (비공개) / Report a security vulnerability
+    url: https://github.com/delivery-junior/Iris-EX/security/advisories/new
+    about: 취약점은 공개 이슈로 올리지 말고 비공개 보안 권고로 알려 주세요. SECURITY.md 참고.
+  - name: upstream Iris 의 문제
+    url: https://github.com/dolidolih/Iris/issues
+    about: Iris-EX 가 아닌 upstream Iris(인증·TLS·새 대시보드 없이)에서도 똑같이 생기는 문제는 upstream 에 알려 주세요.

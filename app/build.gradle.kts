@@ -4,6 +4,8 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+apply(from = "../gradle/ex-coverage.gradle.kts") // [EX] ex/ 테스트 의존성·커버리지 (docs/UPSTREAM.md)
+
 android {
     namespace = "party.qwer.iris"
     compileSdk = 35

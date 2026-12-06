@@ -1,0 +1,76 @@
+name: 버그 제보 / Bug report
+description: Iris-EX 가 기대와 다르게 동작합니다
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        한국어·영어 모두 괜찮습니다.
+
+        **올리기 전에 지워 주세요**: 토큰(`IRIS_TOKEN`, `?token=…`, 쿠키), 방 ID, 사용자 ID, 닉네임, 대화 내용, 외부 IP 주소.
+        보안 취약점은 여기 말고 [비공개 보안 권고](https://github.com/delivery-junior/Iris-EX/security/advisories/new)로 알려 주세요.
+  - type: textarea
+    id: what
+    attributes:
+      label: 무슨 일이 일어났나요
+      description: 기대한 동작과 실제 동작을 적어 주세요.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: 재현 방법
+      description: 실행한 명령, 보낸 요청(토큰 제거), 설정한 환경변수(`IRIS_*`, 값 중 토큰은 제거).
+      placeholder: |
+        1. IRIS_TLS=on 으로 실행
+        2. curl -k -H "X-Iris-Token: <token>" https://127.0.0.1:3000/ex/info
+        3. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Iris-EX 버전
+      description: "`/ex/info` 의 `version`, 또는 릴리스 태그나 커밋"
+      placeholder: 0.1.0 (ex-v0.1.0) / main@abc1234
+    validations:
+      required: true
+  - type: input
+    id: kakaotalk
+    attributes:
+      label: 카카오톡 버전
+      placeholder: "25.9.2"
+    validations:
+      required: true
+  - type: input
+    id: android
+    attributes:
+      label: Android / redroid 버전
+      description: 실제 기기면 기종과 Android 버전, redroid 면 이미지 태그와 호스트 OS
+      placeholder: "redroid/redroid:14.0.0-latest (Ubuntu 24.04 호스트) / Galaxy S10, Android 12"
+    validations:
+      required: true
+  - type: textarea
+    id: info
+    attributes:
+      label: /ex/info 출력
+      description: |
+        `curl -H "X-Iris-Token: <token>" http://127.0.0.1:3000/ex/info` 의 결과를 붙여 주세요.
+        응답에 토큰은 들어 있지 않지만, **명령줄의 토큰은 지우고** `bot_id` 는 가려 주세요.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 로그 (선택)
+      description: 데몬 로그에는 메시지 내용이 들어갑니다. 방 이름·닉네임·메시지를 지우고 붙여 주세요.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 확인
+      options:
+        - label: 토큰, 방 ID, 닉네임, 대화 내용을 지웠습니다
+          required: true
+        - label: upstream Iris 가 아니라 Iris-EX 에서 생기는 문제입니다 (모르겠으면 비워 두세요)
