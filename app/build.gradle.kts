@@ -89,3 +89,5 @@ dependencies {
 
     testImplementation(libs.junit)
 }
+
+apply(from = "../gradle/ex-coverage.gradle.kts") // [EX] ex/ 테스트 의존성·커버리지 (docs/UPSTREAM.md)

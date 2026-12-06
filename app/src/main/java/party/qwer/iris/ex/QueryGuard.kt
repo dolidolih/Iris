@@ -11,16 +11,19 @@ object QueryGuard {
     /** `IRIS_QUERY_WRITE=on` 인가 — /ex/info 진단용. */
     val writeAllowed: Boolean get() = writeEnabled
 
-    private val writeEnabled: Boolean =
-        System.getenv("IRIS_QUERY_WRITE").orEmpty().trim().equals("on", ignoreCase = true)
+    private val writeEnabled: Boolean = parseWriteEnabled(System.getenv("IRIS_QUERY_WRITE"))
 
     private val WORD = Regex("[A-Za-z_]+")
 
-    fun isAllowed(sql: String): Boolean = writeEnabled || isReadOnly(sql)
+    /** `IRIS_QUERY_WRITE` — `on` 일 때만 쓰기를 연다. */
+    fun parseWriteEnabled(value: String?): Boolean =
+        value.orEmpty().trim().equals("on", ignoreCase = true)
+
+    fun isAllowed(sql: String, write: Boolean = writeEnabled): Boolean = write || isReadOnly(sql)
 
     /** 허용되지 않으면 예외 — `/query` 는 이 메시지를 `error` 필드로 돌려준다. */
-    fun check(sql: String) {
-        if (!isAllowed(sql)) {
+    fun check(sql: String, write: Boolean = writeEnabled) {
+        if (!isAllowed(sql, write)) {
             throw IllegalArgumentException(
                 "write statements are disabled on /query (set IRIS_QUERY_WRITE=on to allow)"
             )

@@ -12,6 +12,7 @@ import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import java.security.spec.PKCS8EncodedKeySpec
 import java.util.Base64
+import java.util.Date
 
 /**
  * IrisTls — HTTPS/WSS 설정.
@@ -33,12 +34,8 @@ import java.util.Base64
 object IrisTls {
     const val KEY_ALIAS = "iris"
 
-    val enabled: Boolean =
-        System.getenv("IRIS_TLS").orEmpty().trim().equals("on", ignoreCase = true)
-
-    /** TLS 와 함께 평문도 열 포트. null 이면 평문은 닫는다. */
-    val plainPort: Int? =
-        System.getenv("IRIS_TLS_PLAIN_PORT")?.trim()?.toIntOrNull()?.takeIf { it in 1..65535 }
+    /** 데몬이 실제로 쓰는 설정 — 프로세스 환경변수와 작업 폴더(`<work dir>/tls`)에서 만든다. */
+    internal val instance: TlsSetup by lazy { TlsSetup(System::getenv, { WorkDirs.sub("tls") }) }
 
     class Material(
         val keyStore: KeyStore,
@@ -48,8 +45,35 @@ object IrisTls {
         val notAfterMs: Long
     )
 
+    /** `AB:CD:…` 형태의 SHA-256 지문 (openssl x509 -fingerprint -sha256 과 같은 표기). */
+    fun fingerprint(der: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(der).joinToString(":") { "%02X".format(it) }
+}
+
+/**
+ * TLS 설정 하나 — 환경변수 해석, 인증서 읽기/만들기.
+ *
+ * 환경변수·작업 폴더·시계를 밖에서 받는다. 데몬은 [IrisTls.instance] 하나만 쓰고, 단위 테스트는
+ * 임시 폴더로 만들어 생성·재사용·만료 재발급·PEM 파일 읽기를 확인한다.
+ *
+ * @param env 환경변수 조회 (`System::getenv`)
+ * @param workDir 자체 서명 인증서를 둘 owner-only 폴더. 만들 수 없으면 null.
+ * @param now 현재 시각(ms) — 만료 판정용
+ */
+class TlsSetup(
+    private val env: (String) -> String?,
+    private val workDir: () -> File?,
+    private val now: () -> Long = System::currentTimeMillis
+) {
+    val enabled: Boolean =
+        env("IRIS_TLS").orEmpty().trim().equals("on", ignoreCase = true)
+
+    /** TLS 와 함께 평문도 열 포트. null 이면 평문은 닫는다. */
+    val plainPort: Int? =
+        env("IRIS_TLS_PLAIN_PORT")?.trim()?.toIntOrNull()?.takeIf { it in 1..65535 }
+
     @Volatile
-    private var loaded: Material? = null
+    private var loaded: IrisTls.Material? = null
 
     @Volatile
     var lastError: String? = null
@@ -57,7 +81,7 @@ object IrisTls {
 
     /** 인증서를 준비한다. 실패하면 null — 호출자는 평문으로 폴백하지 말고 기동을 실패시킨다. */
     @Synchronized
-    fun material(): Material? {
+    fun material(): IrisTls.Material? {
         loaded?.let { return it }
         if (!enabled) return null
         val made = try {
@@ -81,9 +105,9 @@ object IrisTls {
         else -> "IrisTls{on, not ready: ${lastError ?: "not loaded yet"}}"
     }
 
-    private fun fromEnvFiles(): Material? {
-        val certPath = System.getenv("IRIS_TLS_CERT")?.trim()?.takeIf { it.isNotEmpty() }
-        val keyPath = System.getenv("IRIS_TLS_KEY")?.trim()?.takeIf { it.isNotEmpty() }
+    private fun fromEnvFiles(): IrisTls.Material? {
+        val certPath = env("IRIS_TLS_CERT")?.trim()?.takeIf { it.isNotEmpty() }
+        val keyPath = env("IRIS_TLS_KEY")?.trim()?.takeIf { it.isNotEmpty() }
         if (certPath == null && keyPath == null) return null
         if (certPath == null || keyPath == null) {
             throw IllegalStateException("IRIS_TLS_CERT and IRIS_TLS_KEY must be set together")
@@ -93,8 +117,8 @@ object IrisTls {
         return build(key, chain, "files")
     }
 
-    private fun fromWorkDir(): Material {
-        val dir = WorkDirs.sub("tls")
+    private fun fromWorkDir(): IrisTls.Material {
+        val dir = workDir()
             ?: throw IllegalStateException("no private work dir for the self-signed certificate")
         val certFile = File(dir, "cert.pem")
         val keyFile = File(dir, "key.pem")
@@ -103,16 +127,16 @@ object IrisTls {
                 build(Pem.privateKey(keyFile.readText()), Pem.certificates(certFile.readText()), "self-signed")
             }.getOrNull()
             // 만료가 30일 안으로 남았거나 읽지 못하면 새로 만든다.
-            if (reused != null && reused.notAfterMs - System.currentTimeMillis() > 30L * 24 * 3600 * 1000) {
+            if (reused != null && reused.notAfterMs - now() > 30L * 24 * 3600 * 1000) {
                 return reused
             }
         }
         val names = LinkedHashSet<String>()
         names += "localhost"
         names += "127.0.0.1"
-        System.getenv("IRIS_TLS_NAMES")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }
+        env("IRIS_TLS_NAMES")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }
             ?.let { names += it }
-        val made = SelfSignedCert.generate("iris-ex", names.toList())
+        val made = SelfSignedCert.generate("iris-ex", names.toList(), now = Date(now()))
         writeOwnerOnly(certFile, Pem.encode("CERTIFICATE", made.certificateDer))
         writeOwnerOnly(keyFile, Pem.encode("PRIVATE KEY", made.keyPair.private.encoded))
         println("IrisTls: generated a self-signed certificate at ${certFile.absolutePath}")
@@ -121,20 +145,16 @@ object IrisTls {
         return build(made.keyPair.private, listOf(cert), "self-signed")
     }
 
-    private fun build(key: PrivateKey, chain: List<Certificate>, source: String): Material {
+    private fun build(key: PrivateKey, chain: List<Certificate>, source: String): IrisTls.Material {
         if (chain.isEmpty()) throw IllegalStateException("no certificate found in PEM")
         val password = CharArray(0)
         val store = KeyStore.getInstance(KeyStore.getDefaultType())
         store.load(null, null)
-        store.setKeyEntry(KEY_ALIAS, key, password, chain.toTypedArray())
+        store.setKeyEntry(IrisTls.KEY_ALIAS, key, password, chain.toTypedArray())
         val leaf = chain[0]
         val notAfter = (leaf as? X509Certificate)?.notAfter?.time ?: Long.MAX_VALUE
-        return Material(store, password, fingerprint(leaf.encoded), source, notAfter)
+        return IrisTls.Material(store, password, IrisTls.fingerprint(leaf.encoded), source, notAfter)
     }
-
-    /** `AB:CD:…` 형태의 SHA-256 지문 (openssl x509 -fingerprint -sha256 과 같은 표기). */
-    fun fingerprint(der: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(der).joinToString(":") { "%02X".format(it) }
 
     private fun writeOwnerOnly(file: File, text: String) {
         val tmp = File(file.parentFile, file.name + ".tmp")

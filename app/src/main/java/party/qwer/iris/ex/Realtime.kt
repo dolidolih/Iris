@@ -21,15 +21,10 @@ import java.util.concurrent.atomic.AtomicLong
  * `IRIS_REALTIME=off` 로 끄면 upstream 과 똑같이 동작한다.
  */
 object Realtime {
-    /** inotify 가 살아 있을 때의 안전망 폴링 간격 하한. */
-    private const val DEFAULT_FALLBACK_MS = 1000L
-
-    val enabled: Boolean =
-        !System.getenv("IRIS_REALTIME").orEmpty().trim().equals("off", ignoreCase = true)
+    val enabled: Boolean = RealtimePolicy.parseEnabled(System.getenv("IRIS_REALTIME"))
 
     private val fallbackDelayMs: Long =
-        System.getenv("IRIS_REALTIME_FALLBACK_MS")?.trim()?.toLongOrNull()?.takeIf { it >= 50 }
-            ?: DEFAULT_FALLBACK_MS
+        RealtimePolicy.parseFallbackMs(System.getenv("IRIS_REALTIME_FALLBACK_MS"))
 
     @Volatile
     private var observer: FileObserver? = null
@@ -105,9 +100,29 @@ object Realtime {
      * 늦추고, 죽어 있으면 설정값(upstream 동작)을 그대로 쓴다.
      */
     fun effectiveDelay(configured: Long): Long =
-        if (active) maxOf(configured, fallbackDelayMs) else configured
+        RealtimePolicy.delay(active, configured, fallbackDelayMs)
 
-    fun mode(): String = when {
+    fun mode(): String = RealtimePolicy.mode(enabled, active)
+}
+
+/** [Realtime] 의 판단 부분 — android 의존성이 없어 단위 테스트한다. */
+object RealtimePolicy {
+    /** inotify 가 살아 있을 때의 안전망 폴링 간격 기본값. */
+    const val DEFAULT_FALLBACK_MS = 1000L
+
+    /** `IRIS_REALTIME` — `off` 일 때만 끈다. */
+    fun parseEnabled(value: String?): Boolean =
+        !value.orEmpty().trim().equals("off", ignoreCase = true)
+
+    /** `IRIS_REALTIME_FALLBACK_MS` — 50ms 미만이거나 숫자가 아니면 기본값. */
+    fun parseFallbackMs(value: String?): Long =
+        value?.trim()?.toLongOrNull()?.takeIf { it >= 50 } ?: DEFAULT_FALLBACK_MS
+
+    /** 감시가 살아 있으면 설정값보다 느린 안전망 간격으로, 죽어 있으면 설정값 그대로. */
+    fun delay(active: Boolean, configured: Long, fallbackMs: Long): Long =
+        if (active) maxOf(configured, fallbackMs) else configured
+
+    fun mode(enabled: Boolean, active: Boolean): String = when {
         !enabled -> "polling (realtime off)"
         active -> "inotify"
         else -> "polling (watch failed)"
