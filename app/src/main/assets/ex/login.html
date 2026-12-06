@@ -2,66 +2,138 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex">
 <title>Iris-EX 로그인</title>
 <script>
-try { var t = localStorage.getItem('iris-ex-theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+// 저장된 테마를 그리기 전에 붙인다 (깜빡임 방지).
+(function(){try{var t=localStorage.getItem("iris-ex-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(x){}})();
 </script>
 <style>
+/* 딜리버리 막내 "배차 전표" 디자인: 종이·잉크 뉴트럴 위에 신호 주황 하나. 각진 면, 헤어라인, 모노 숫자.
+   글꼴 파일은 싣지 않는다(기기가 오프라인일 수 있다) — 깔려 있으면 Pretendard / JetBrains Mono, 없으면 시스템 글꼴. */
 :root {
-  --bg: #f9f7f3; --surface: #ffffff; --muted: #fbfaf7; --border: #e7e3dc; --border-strong: #d3cdc3;
-  --text: #1a1815; --text-muted: #6b665e; --accent: #d63f0a; --accent-hover: #b93407; --on-accent: #ffffff; --bad: #c81e1e;
+  color-scheme: light dark;
+  --app-bg: #f9f7f3; --app-surface: #ffffff; --app-surface-muted: #fbfaf7;
+  --app-border: #e7e3dc; --app-border-strong: #d3cdc3;
+  --app-text: #1a1815; --app-text-muted: #6b665e;
+  --app-accent: #d63f0a; --app-grid: rgba(26, 24, 21, 0.035);
+  --app-ink: #1a1815; --app-ink-contrast: #f6f3ee;
+  --app-good: #0f7a4d; --app-warn: #a15c00; --app-bad: #c81e1e;
+  --font-sans: "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #1c1b19; --surface: #262422; --muted: #2e2c29; --border: #45413c; --border-strong: #5a554e;
-    --text: #ebe7e0; --text-muted: #b3ada5; --accent: #ea5413; --accent-hover: #f26a2e; --on-accent: #1a1815; --bad: #f87171;
+    --app-bg: #1c1b19; --app-surface: #262422; --app-surface-muted: #2e2c29;
+    --app-border: #45413c; --app-border-strong: #5c5751;
+    --app-text: #ebe7e0; --app-text-muted: #b3ada5;
+    --app-accent: #ea5413; --app-grid: rgba(255, 255, 255, 0.04);
+    --app-ink: #ebe7e0; --app-ink-contrast: #1a1815;
+    --app-good: #3ecf8e; --app-warn: #f0a63a; --app-bad: #f87171;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #1c1b19; --surface: #262422; --muted: #2e2c29; --border: #45413c; --border-strong: #5a554e;
-  --text: #ebe7e0; --text-muted: #b3ada5; --accent: #ea5413; --accent-hover: #f26a2e; --on-accent: #1a1815; --bad: #f87171;
+  color-scheme: dark;
+  --app-bg: #1c1b19; --app-surface: #262422; --app-surface-muted: #2e2c29;
+  --app-border: #45413c; --app-border-strong: #5c5751;
+  --app-text: #ebe7e0; --app-text-muted: #b3ada5;
+  --app-accent: #ea5413; --app-grid: rgba(255, 255, 255, 0.04);
+  --app-ink: #ebe7e0; --app-ink-contrast: #1a1815;
+  --app-good: #3ecf8e; --app-warn: #f0a63a; --app-bad: #f87171;
 }
 :root[data-theme="light"] { color-scheme: light; }
-:root[data-theme="dark"] { color-scheme: dark; }
-* { box-sizing: border-box; }
-body { margin: 0; min-height: 100vh; display: flex; align-items: flex-start; justify-content: center; padding: 12vh 16px 32px; background: var(--bg); color: var(--text);
-  font: 14px/1.5 "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
-main { width: 100%; max-width: 380px; }
-h1 { margin: 0 0 14px; font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
-h1 b { color: var(--accent); }
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 18px; }
-label { display: block; font-weight: 600; margin-bottom: 5px; }
-input { width: 100%; height: 36px; padding: 0 10px; background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); border-radius: 7px; font: inherit; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-button { width: 100%; height: 36px; margin-top: 10px; background: var(--accent); color: var(--on-accent); border: 1px solid var(--accent); border-radius: 7px; font: inherit; font-weight: 600; cursor: pointer; }
-button:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.err { min-height: 21px; margin: 6px 0 0; color: var(--bad); font-weight: 600; }
-.help { margin-top: 14px; color: var(--text-muted); font-size: 13px; }
-.help p { margin: 0 0 6px; }
-.help ul { margin: 0; padding-left: 18px; }
-.help li { margin-top: 4px; }
-code { display: inline-block; max-width: 100%; padding: 1px 5px; background: var(--muted); border: 1px solid var(--border); border-radius: 4px; color: var(--text);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; word-break: break-all; }
+
+*, *::before, *::after { box-sizing: border-box; border-radius: 0; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  margin: 0; min-height: 100vh; display: flex; flex-direction: column;
+  background: var(--app-bg); color: var(--app-text);
+  font-family: var(--font-sans); font-weight: 500; font-size: 15px; line-height: 1.6; letter-spacing: -0.011em;
+  word-break: keep-all; overflow-wrap: anywhere; -webkit-font-smoothing: antialiased;
+}
+:focus-visible { outline: 2px solid var(--app-accent); outline-offset: 2px; }
+a { color: inherit; }
+button, input, select, textarea { font: inherit; letter-spacing: inherit; color: inherit; }
+[hidden] { display: none !important; }
+
+/* 조각 */
+.dj-num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+.dj-kicker { display: inline-flex; align-items: center; gap: 0.625rem; font-family: var(--font-mono); font-size: 0.6875rem; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; color: var(--app-text-muted); }
+.dj-kicker::before { content: ""; width: 1.5rem; height: 1px; background: var(--app-accent); }
+.dj-display { font-weight: 800; letter-spacing: -0.045em; line-height: 1.1; text-wrap: balance; }
+.dj-lead { color: var(--app-text-muted); line-height: 1.7; text-wrap: pretty; }
+.dj-card { background: var(--app-surface); border: 1px solid var(--app-border); }
+.dj-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 2.75rem; padding: 0 1.25rem; font-size: 0.875rem; font-weight: 600; letter-spacing: -0.01em; border: 1px solid transparent; background: none; text-decoration: none; white-space: nowrap; cursor: pointer; transition: background-color 0.15s, border-color 0.15s, color 0.15s, transform 0.15s; }
+.dj-btn:active { transform: translateY(1px); }
+.dj-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.dj-btn-ink { background: var(--app-ink); color: var(--app-ink-contrast); }
+.dj-btn-ink:hover:not(:disabled) { background: var(--app-accent); color: #fff; }
+.dj-input { width: 100%; min-width: 0; min-height: 2.25rem; padding: 0 0.75rem; font-size: 0.8125rem; background: var(--app-surface); border: 1px solid var(--app-border-strong); color: var(--app-text); }
+.dj-input::placeholder { color: var(--app-text-muted); }
+.dj-input:focus { outline: none; border-color: var(--app-accent); box-shadow: 0 0 0 1px var(--app-accent); }
+
+/* 틀 */
+.wrap { width: 100%; max-width: 68rem; margin-inline: auto; padding-inline: 1.25rem; }
+@media (min-width: 640px) { .wrap { padding-inline: 2rem; } }
+.site-head { border-bottom: 1px solid var(--app-border); background-image: linear-gradient(var(--app-grid) 1px, transparent 1px), linear-gradient(90deg, var(--app-grid) 1px, transparent 1px); background-size: 32px 32px; }
+.site-head-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; height: 4.5rem; }
+.brand { display: inline-flex; align-items: center; gap: 0.625rem; font-weight: 700; font-size: 15px; letter-spacing: -0.02em; line-height: 1; white-space: nowrap; }
+.mark { display: block; flex-shrink: 0; }
+.mark-bg { fill: var(--app-ink); } .mark-d { stroke: var(--app-ink-contrast); } .mark-dot { fill: var(--app-accent); }
+.site-head-end { display: inline-flex; align-items: stretch; gap: 0.5rem; }
+.theme-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; min-width: 2rem; padding: 0 0.5rem; font-size: 0.75rem; line-height: 1; color: var(--app-text-muted); background: var(--app-surface); border: 1px solid var(--app-border-strong); cursor: pointer; transition: color 0.15s, border-color 0.15s; }
+.theme-toggle:hover { color: var(--app-text); border-color: var(--app-text); }
+.theme-toggle .ti { display: none; flex-shrink: 0; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+:root:not([data-theme]) .ti-system, :root[data-theme="light"] .ti-light, :root[data-theme="dark"] .ti-dark { display: block; }
+.theme-toggle-text { display: none; }
+@media (min-width: 640px) { .theme-toggle-text { display: inline; } .theme-toggle { padding: 0 0.625rem; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+
+h1, p, ul { margin: 0; }
+ul { padding: 0; list-style: none; }
+
+main.wrap { max-width: 30rem; padding-top: 3.5rem; }
+.intro { display: grid; gap: 1rem; justify-items: start; }
+.intro h1 { font-size: clamp(1.75rem, 6vw, 2.25rem); }
+.dj-card { display: grid; gap: 0.5rem; margin-top: 2rem; padding: 1.25rem; border-top: 3px solid var(--app-ink); }
+label { font-size: 0.875rem; font-weight: 700; letter-spacing: -0.02em; }
+.dj-input { min-height: 2.75rem; font-size: 0.875rem; }
+.err { min-height: 1.5rem; font-size: 0.8125rem; color: var(--app-bad); }
+.dj-btn { width: 100%; }
+.help { margin-top: 1.5rem; font-size: 0.8125rem; color: var(--app-text-muted); }
+.help li { margin-top: 0.75rem; padding-left: 0.875rem; border-left: 1px solid var(--app-border-strong); }
+code { display: inline-block; max-width: 100%; margin-top: 0.25rem; padding: 0.125rem 0.375rem; background: var(--app-surface); border: 1px solid var(--app-border); color: var(--app-text); font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: -0.03em; word-break: break-all; }
 </style>
 </head>
 <body>
-<main>
-  <h1>Iris<b>-EX</b></h1>
-  <form class="card" id="f" autocomplete="off">
+<header class="site-head">
+  <div class="wrap site-head-row">
+    <span class="brand"><svg class="mark" width="28" height="28" viewBox="0 0 28 28" fill="none" aria-hidden="true"><rect class="mark-bg" width="28" height="28"/><path class="mark-d" d="M7 20V8h6.5a6 6 0 0 1 0 12H7Z" stroke-width="2.2"/><circle class="mark-dot" cx="21" cy="20" r="2.4"/></svg><span>Iris-EX</span></span>
+    <div class="site-head-end" style="height:2rem">
+      <button type="button" class="theme-toggle" id="theme-toggle"><svg class="ti ti-system" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg><svg class="ti ti-light" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg><svg class="ti ti-dark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg><span class="theme-toggle-text" aria-hidden="true"></span></button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <div class="intro">
+    <p class="dj-kicker">Sign in</p>
+    <h1 class="dj-display">접속 토큰을 입력하세요</h1>
+    <p class="dj-lead">이 화면은 토큰을 가진 사람만 볼 수 있습니다.</p>
+  </div>
+  <form class="dj-card" id="f" autocomplete="off">
     <label for="token">접속 토큰</label>
-    <input id="token" name="iris-token" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required aria-describedby="err">
+    <input class="dj-input dj-num" id="token" name="iris-token" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required aria-describedby="err">
     <p class="err" id="err" role="alert"></p>
-    <button type="submit">들어가기</button>
+    <button class="dj-btn dj-btn-ink" type="submit">들어가기 <span aria-hidden="true">→</span></button>
   </form>
   <div class="help">
     <p>토큰은 아래 두 곳 중 하나에 있습니다.</p>
     <ul>
-      <li>기기 안의 파일 <code>/data/local/tmp/Iris.work/token</code><br>
-        PC에서 확인: <code>adb shell su root cat /data/local/tmp/Iris.work/token</code></li>
-      <li>데몬을 실행할 때 지정한 환경 변수 <code>IRIS_TOKEN</code></li>
+      <li>기기 안의 파일<br><code>/data/local/tmp/Iris.work/token</code><br>
+        PC에서 확인<br><code>adb shell su root cat /data/local/tmp/Iris.work/token</code></li>
+      <li>데몬을 실행할 때 지정한 환경 변수<br><code>IRIS_TOKEN</code></li>
     </ul>
   </div>
 </main>
@@ -84,6 +156,25 @@ code { display: inline-block; max-width: 100%; padding: 1px 5px; background: var
     try { sessionStorage.setItem(KEY, '1'); } catch (e) {}
     location.href = '/dashboard?token=' + encodeURIComponent(token);
   });
+  // 테마 버튼: 시스템 → 밝게 → 어둡게. <html data-theme> 와 localStorage 에 남긴다.
+  (function () {
+    var KEY = 'iris-ex-theme', ORDER = ['system', 'light', 'dark'], NAME = { system: '시스템 설정', light: '밝게', dark: '어둡게' };
+    var root = document.documentElement, btn = document.getElementById('theme-toggle');
+    function cur() { var t = root.getAttribute('data-theme'); return t === 'light' || t === 'dark' ? t : 'system'; }
+    function render() {
+      var m = cur(), next = ORDER[(ORDER.indexOf(m) + 1) % 3];
+      btn.setAttribute('aria-label', '화면 테마: ' + NAME[m] + ' (눌러서 ' + NAME[next] + ')');
+      btn.title = '화면 테마: ' + NAME[m];
+      btn.querySelector('.theme-toggle-text').textContent = m === 'system' ? '시스템' : NAME[m];
+    }
+    btn.addEventListener('click', function () {
+      var m = ORDER[(ORDER.indexOf(cur()) + 1) % 3];
+      if (m === 'system') root.removeAttribute('data-theme'); else root.setAttribute('data-theme', m);
+      try { if (m === 'system') localStorage.removeItem(KEY); else localStorage.setItem(KEY, m); } catch (e) {}
+      render();
+    });
+    render();
+  })();
 })();
 </script>
 </body>
