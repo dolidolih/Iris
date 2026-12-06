@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/delivery-junior/Iris-EX/main/.github/assets/og-iris-ex.png" alt="Iris-EX — 운영에 쓸 수 있게 다듬은 카카오톡 봇 데몬" width="100%">
+  <img src="./.github/assets/og-iris-ex.png" alt="Iris-EX — 운영에 쓸 수 있게 다듬은 카카오톡 봇 데몬" width="100%">
 </p>
 
 <h1 align="center">Iris-EX</h1>
