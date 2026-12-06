@@ -1,0 +1,46 @@
+name: release
+
+# 태그 ex-v* 를 push 하면 APK 를 빌드해 GitHub 릴리스에 올립니다.
+on:
+  push:
+    tags: ['ex-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # 릴리스 생성·자산 업로드
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Tag must match ExVersion
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="$(sed -n 's/.*const val VERSION = "\(.*\)".*/\1/p' app/src/main/java/party/qwer/iris/ex/ExServer.kt)"
+          if [ "ex-v$version" != "$TAG" ]; then
+            echo "::error::tag $TAG does not match ExVersion.VERSION $version"
+            exit 1
+          fi
+      - run: ./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon
+      - name: Checksums
+        run: |
+          cd output
+          mv Iris-debug.apk Iris-EX.apk
+          sha256sum Iris-EX.apk | tee Iris-EX.apk.SHA256
+          md5sum Iris-EX.apk | tee Iris-EX.apk.MD5
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" output/Iris-EX.apk output/Iris-EX.apk.SHA256 output/Iris-EX.apk.MD5 --title "$TAG" --generate-notes

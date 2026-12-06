@@ -167,7 +167,9 @@ class IrisServer(private val kakaoDB: KakaoDB) {
             val lenientJson = Json { ignoreUnknownKeys = true }
 
             // 기본 바인드는 0.0.0.0 — 원격 클라이언트가 기기 IP:포트로 접속한다.
-            engineRef = embeddedServer(Netty, host = "0.0.0.0", port = Configurable.botSocketPort) {
+            // [EX] 바인드 주소·TLS 커넥터·토큰 인증은 ex/ExServer.kt 에 있다.
+            engineRef = embeddedServer(Netty, configure = { party.qwer.iris.ex.ExServer.configureEngine(this, Configurable.botSocketPort) }) {
+                party.qwer.iris.ex.ExServer.install(this)
                 install(WebSockets) {
                     contentConverter = KotlinxWebsocketSerializationConverter(lenientJson)
                     // 우리 /ws 핸들러는 send 만 하고 recv 하지 않아서, peer 가 FIN 을 보내도
@@ -188,6 +190,8 @@ class IrisServer(private val kakaoDB: KakaoDB) {
                 }
 
                 routing {
+                    party.qwer.iris.ex.ExServer.routes(this) // [EX] /healthz, /ex/info
+
                     // ── WebSocket ──────────────────────────────
                     webSocket("/ws") {
                         // 연결별 수신 채널 — 느린 클라이언트 하나가 다른 connection/
@@ -710,6 +714,10 @@ class IrisServer(private val kakaoDB: KakaoDB) {
                     // ── 대시보드 (GUI 가 없는 데몬의 유일한 설정/상태 화면) ──
                     route("/dashboard") {
                         get {
+                            // [EX] 새 대시보드. upstream 화면은 /dashboard/classic 에 남긴다.
+                            call.respondText(party.qwer.iris.ex.ExServer.dashboardHtml(), ContentType.Text.Html)
+                        }
+                        get("classic") {
                             call.respondText(PageRenderer.renderDashboard(), ContentType.Text.Html)
                         }
                         get("status") {
@@ -755,6 +763,7 @@ class IrisServer(private val kakaoDB: KakaoDB) {
     /** /query 의 단일 질의 — decryptRow 적용까지. */
     private fun queryOne(sql: String?, bind: List<JsonPrimitive>?): List<Map<String, String?>> {
         if (sql.isNullOrEmpty()) throw Exception("missing query")
+        party.qwer.iris.ex.QueryGuard.check(sql) // [EX] 기본 읽기 전용
         val bindArgs = bind?.map { it.content as String? }?.toTypedArray() ?: emptyArray()
         return kakaoDB.executeQuery(sql, bindArgs).map { KakaoDB.decryptRow(it) }
     }

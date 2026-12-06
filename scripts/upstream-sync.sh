@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# upstream(dolidolih/Iris) main 을 우리 main 에 합치는 브랜치를 만들고 PR 을 연다.
+# 로컬에서도 쓸 수 있다:  scripts/upstream-sync.sh --local  (PR/이슈 없이 합치기만 시도)
+set -euo pipefail
+
+UPSTREAM_URL="https://github.com/dolidolih/Iris.git"
+LOCAL_ONLY=0
+[ "${1:-}" = "--local" ] && LOCAL_ONLY=1
+
+git remote get-url upstream >/dev/null 2>&1 || git remote add upstream "$UPSTREAM_URL"
+git fetch --quiet upstream main
+
+# .gitattributes 의 `merge=ours` 가 동작하려면 드라이버가 등록되어 있어야 한다.
+git config merge.ours.driver true
+git config user.name  "${GIT_AUTHOR_NAME:-github-actions[bot]}"
+git config user.email "${GIT_AUTHOR_EMAIL:-41898282+github-actions[bot]@users.noreply.github.com}"
+
+base="$(git rev-parse HEAD)"
+upstream_sha="$(git rev-parse upstream/main)"
+short="$(git rev-parse --short upstream/main)"
+
+if git merge-base --is-ancestor "$upstream_sha" "$base"; then
+  echo "Already up to date with upstream ($short)."
+  exit 0
+fi
+
+count="$(git rev-list --count "$base..$upstream_sha")"
+log="$(git log --no-merges --format='- %h %s' "$base..$upstream_sha" | head -50)"
+branch="sync/upstream-$short"
+
+git switch --quiet -c "$branch"
+if git merge --no-ff --no-edit -m "Merge upstream dolidolih/Iris@$short" upstream/main; then
+  # upstream README 는 우리 README 를 덮지 않고 참고용 사본으로 남긴다.
+  mkdir -p docs/upstream
+  git show upstream/main:README.md > docs/upstream/README.md
+  if ! git diff --quiet -- docs/upstream/README.md; then
+    git add docs/upstream/README.md
+    git commit --quiet -m "docs: upstream README 사본 갱신 ($short)"
+  fi
+  echo "Merged $count upstream commit(s) cleanly."
+  [ "$LOCAL_ONLY" = 1 ] && exit 0
+
+  if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
+    echo "Branch $branch already pushed — a PR for this upstream commit exists."
+    exit 0
+  fi
+  git push --quiet origin "$branch"
+  body="$(printf 'upstream [dolidolih/Iris](https://github.com/dolidolih/Iris) 의 새 커밋 %s개를 합칩니다 (`%s` 까지).\n\n%s\n\n확인할 것: `build` 워크플로 통과, `docs/UPSTREAM.md` 의 연결 지점 목록이 그대로인지.\n\nupstream README 가 바뀌었다면 `docs/upstream/README.md` 의 diff 를 보고 우리 문서에 반영합니다.' "$count" "$short" "$log")"
+  gh pr create --base main --head "$branch" --title "upstream 동기화: dolidolih/Iris@$short" --body "$body"
+  # GITHUB_TOKEN 으로 만든 PR 은 pull_request 워크플로를 깨우지 않으므로 직접 실행한다.
+  gh workflow run build.yml --ref "$branch" || echo "could not start build for $branch"
+else
+  conflicts="$(git diff --name-only --diff-filter=U | sed 's/^/- /')"
+  git merge --abort
+  echo "Merge conflict:"
+  echo "$conflicts"
+  [ "$LOCAL_ONLY" = 1 ] && exit 1
+
+  title="upstream 동기화 충돌: dolidolih/Iris@$short"
+  if gh issue list --state open --search "in:title \"$title\"" --json number -q '.[0].number' | grep -q .; then
+    echo "An issue for this conflict is already open."
+    exit 0
+  fi
+  body="$(printf 'upstream 커밋 %s개(`%s` 까지)를 자동으로 합치지 못했습니다.\n\n충돌 파일:\n%s\n\n새 커밋:\n%s\n\n로컬에서 `scripts/upstream-sync.sh --local` 로 재현하고, `docs/UPSTREAM.md` 의 연결 지점을 다시 붙인 뒤 PR 을 올립니다.' "$count" "$short" "$conflicts" "$log")"
+  gh issue create --title "$title" --body "$body"
+fi

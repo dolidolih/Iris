@@ -53,8 +53,18 @@ class DBObserver(private val kakaoDB: KakaoDB, private val observerHelper: Obser
             System.err.println("DB polling task failed (schedule kept, observing=false): $t")
             t.printStackTrace()
         }
-        val desired = runCatching { Configurable.dbPollingRate }.getOrNull()?.takeIf { it > 0 } ?: 1000L
+        val desired = party.qwer.iris.ex.Realtime.effectiveDelay( // [EX] 파일 감시가 살아 있으면 폴링은 안전망으로만
+            runCatching { Configurable.dbPollingRate }.getOrNull()?.takeIf { it > 0 } ?: 1000L
+        )
         if (desired != currentDelay) runCatching { rescheduleTo(desired) }
+    }
+
+    // [EX] 파일 변경 신호가 오면 다음 틱을 기다리지 않고 폴링 태스크를 바로 한 번 돌린다.
+    // 같은 단일 스레드 실행기에 넣으므로 정기 틱과 겹치지 않는다.
+    private val poker = party.qwer.iris.ex.Coalescer({ r -> scheduler!!.execute(r) }, task)
+
+    fun pokeNow() {
+        if (poker.signal()) party.qwer.iris.ex.Realtime.pokes.incrementAndGet()
     }
 
     fun startPolling() = synchronized(this) {
