@@ -21,6 +21,7 @@
 - [x] 새 대시보드
 - [x] 문서: README, API 레퍼런스, 구조, 보안
 - [x] CI: 단위 테스트 + APK 빌드, 태그 릴리스
+- [x] ex/ 코드 커버리지 측정(JaCoCo → Codecov)과 하한, CodeQL, OpenSSF Scorecard, Dependabot
 - [ ] **기기 검증** — 아래 "검증해야 할 것". 이게 끝나야 0.1 을 릴리스합니다.
 
 ### 검증해야 할 것
