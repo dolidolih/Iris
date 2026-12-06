@@ -4,9 +4,14 @@
 //   node tools/fixture/fixture.mjs install [--journal wal|delete]
 //   node tools/fixture/fixture.mjs insert "메시지 내용" [--plain]
 //   node tools/fixture/fixture.mjs remove
+//   node tools/fixture/fixture.mjs serve --apk Iris-EX.apk   픽스처를 만들고 데몬을 띄워 둠 (대시보드를 직접 볼 때)
+//   node tools/fixture/fixture.mjs stop                      데몬을 내리고 픽스처와 넣었던 파일을 지움
 //
 // 대상은 docker 컨테이너 `iris-fixture` 입니다 (IRIS_FIXTURE_CONTAINER 또는 IRIS_FIXTURE_EXEC 로 바꿈).
-import { Android } from './lib/android.mjs';
+import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { Android, FIXTURE_DIR } from './lib/android.mjs';
+import { Daemon } from './lib/daemon.mjs';
 import { assertNoRealKakaoTalk, installFixture, removeFixture } from './lib/fixture.mjs';
 import { DB_DIR, ROOMS, USERS, insertMessageSql } from './lib/schema.mjs';
 
@@ -29,7 +34,26 @@ if (command === 'install') {
   assertNoRealKakaoTalk(android);
   removeFixture(android);
   console.log('픽스처를 지웠습니다.');
+} else if (command === 'serve') {
+  const apk = option('--apk');
+  if (!apk || !existsSync(apk)) throw new Error('--apk <Iris-EX.apk> 를 지정하세요');
+  assertNoRealKakaoTalk(android);
+  const container = process.env.IRIS_FIXTURE_CONTAINER || 'iris-fixture';
+  const address = process.env.IRIS_FIXTURE_HOST
+    || spawnSync('docker', ['inspect', '-f', '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}', container], { encoding: 'utf8' }).stdout.trim();
+  const daemon = new Daemon(android, address);
+  daemon.prepare(apk);
+  installFixture(android, { journal: option('--journal') || 'wal' });
+  await daemon.start({});
+  console.log(`데몬이 떴습니다: ${daemon.base}/dashboard`);
+  console.log(`토큰 보기: docker exec ${container} cat ${FIXTURE_DIR}/work/token`);
+  console.log('메시지 넣기: node tools/fixture/fixture.mjs insert "내용"   ·   끝내기: node tools/fixture/fixture.mjs stop');
+} else if (command === 'stop') {
+  assertNoRealKakaoTalk(android);
+  new Daemon(android, '').cleanup();
+  removeFixture(android);
+  console.log('데몬을 내리고 픽스처를 지웠습니다.');
 } else {
-  console.error('사용법: fixture.mjs install [--journal wal|delete] | insert [내용] [--plain] | remove');
+  console.error('사용법: fixture.mjs install [--journal wal|delete] | insert [내용] [--plain] | remove | serve --apk <apk> | stop');
   process.exitCode = 1;
 }

@@ -843,7 +843,8 @@ dialog pre { margin: 0.25rem 0 0; padding: 0.625rem 0.75rem; max-height: 12rem; 
 
     // 켜고 끄는 항목 — 바꾸는 즉시 저장하고, 실패하면 되돌린다.
     [
-      { name: 'systemevents', key: 'include_system_events', label: '시스템 이벤트 전달', help: '입장·퇴장 같은 알림 메시지도 봇에게 전달합니다.' },
+      // absent: 응답에 이 항목이 없을 때의 값. 서버는 기본값과 같은 항목을 JSON 에서 빼고 보내는데, 이 항목은 기본이 켜짐이다.
+      { name: 'systemevents', key: 'include_system_events', absent: true, label: '시스템 이벤트 전달', help: '입장·퇴장 같은 알림 메시지도 봇에게 전달합니다.' },
       { name: 'extension', key: 'enable_extension', label: '확장 정보 포함', help: '봇에게 보내는 메시지에 extension 항목을 덧붙입니다. 기존 봇과 형식을 똑같이 유지하려면 꺼 두세요.' }
     ].forEach(function (f) {
       var id = 'cfg-' + f.name;
@@ -862,7 +863,7 @@ dialog pre { margin: 0.25rem 0 0; padding: 0.625rem 0.75rem; max-height: 12rem; 
       });
       line.appendChild(box); line.appendChild(stateText);
       right.appendChild(line); right.appendChild(fb);
-      cfgSet[f.key] = function (v) { box.checked = v === true; paint(); };
+      cfgSet[f.key] = function (v) { box.checked = v === undefined ? f.absent === true : v === true; paint(); };
     });
     updateRateHint();
   }

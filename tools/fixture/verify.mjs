@@ -7,7 +7,7 @@
 // 이 스크립트는 컨테이너 안의 /data/data/com.kakao.talk 을 지우고 새로 만듭니다. 진짜 카카오톡이 깔린 곳에서는
 // 실행을 거부합니다. 토큰 값은 어디에도 출력하지 않습니다.
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomInt } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -140,7 +140,7 @@ async function measureLatency(label, count, { synchronous } = {}) {
       fromSend.push(Number(at - sentAt) / 1e6);
     }
     commit.push(Number(ackAt - sentAt) / 1e6);
-    await sleep(120 + Math.random() * 180);
+    await sleep(randomInt(120, 300));
   }
   await writer.close();
   sub.ws.close();
@@ -481,6 +481,13 @@ const scenarios = {
     const spec = await api('/openapi.json');
     check('/openapi.json, /swagger → 200', spec.status === 200 && spec.json?.openapi && (await api('/swagger')).status === 200);
 
+    // 서버는 기본값과 같은 항목을 응답에서 뺍니다 (include_system_events 의 기본은 true). 대시보드는 없는 항목을 기본값으로 읽어야 합니다.
+    const defaults = (await api('/config')).json;
+    note('config_defaults_response', defaults);
+    check('GET /config: 기본 상태에서 include_system_events 는 true 이거나 빠져 있음', defaults.include_system_events === undefined || defaults.include_system_events === true);
+    const page = (await api('/dashboard')).body;
+    check('대시보드는 빠진 include_system_events 를 켜짐으로 읽음', /key: 'include_system_events', absent: true/.test(page));
+
     // 설정 저장 — 대시보드가 보내는 것처럼 숫자를 문자열로 보냅니다.
     const post = (name, body) => api(`/config/${name}`, { method: 'POST', body }).then((r) => ({ status: r.status, ...r.json }));
     const saved = [
@@ -522,7 +529,7 @@ const scenarios = {
     check('쿠키 없이 /dashboard → 401 과 토큰 입력 화면', anonymous.status === 401 && /<html/i.test(anonymous.body) && /type="password"|token/i.test(anonymous.body), `HTTP ${anonymous.status}, ${anonymous.body.length}B`);
     const login = await request(`${daemon.base}/dashboard?token=${token}`);
     const cookie = String(login.headers['set-cookie'] || '');
-    check('/dashboard?token= → 302 /dashboard + 쿠키', login.status === 302 && login.headers.location === '/dashboard' && /^iris_token_http=/.test(cookie) && /HttpOnly/i.test(cookie) && /SameSite=Strict/i.test(cookie), cookie.replace(token, '<token>'));
+    check('/dashboard?token= → 302 /dashboard + 쿠키', login.status === 302 && login.headers.location === '/dashboard' && /^iris_token_http=/.test(cookie) && /HttpOnly/i.test(cookie) && /SameSite=Strict/i.test(cookie), cookie.split(token).join('(토큰)'));
     const wrong = await request(`${daemon.base}/dashboard?token=${'0'.repeat(64)}`);
     check('틀린 토큰으로는 쿠키를 주지 않음', wrong.status === 401 && !wrong.headers['set-cookie']);
     const page = await request(`${daemon.base}/dashboard`, { headers: { Cookie: cookie.split(';')[0] } });
