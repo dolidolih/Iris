@@ -12,7 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { Android, FIXTURE_DIR } from './lib/android.mjs';
 import { Daemon } from './lib/daemon.mjs';
-import { assertNoRealKakaoTalk, installFixture, removeFixture } from './lib/fixture.mjs';
+import { assertFixtureTarget, installFixture, removeFixture } from './lib/fixture.mjs';
 import { DB_DIR, ROOMS, USERS, insertMessageSql } from './lib/schema.mjs';
 
 const [command, ...args] = process.argv.slice(2);
@@ -23,21 +23,20 @@ const option = (name) => {
 const android = new Android();
 
 if (command === 'install') {
-  assertNoRealKakaoTalk(android);
   const made = installFixture(android, { journal: option('--journal') || 'wal' });
   console.log(`픽스처를 만들었습니다: ${made.dbDir} (journal=${made.journal})`);
 } else if (command === 'insert') {
+  if (assertFixtureTarget(android) !== 'fixture') throw new Error('픽스처가 없습니다. 먼저 `fixture.mjs install` 을 실행하세요.');
   const text = args.find((a) => !a.startsWith('--')) || `픽스처 메시지 ${new Date().toISOString()}`;
   android.sql(`${DB_DIR}/KakaoTalk.db`, insertMessageSql({ room: ROOMS.group.id, user: USERS[0].id, text, enc: args.includes('--plain') ? 0 : 31 }));
   console.log(`넣었습니다: ${text}`);
 } else if (command === 'remove') {
-  assertNoRealKakaoTalk(android);
   removeFixture(android);
   console.log('픽스처를 지웠습니다.');
 } else if (command === 'serve') {
   const apk = option('--apk');
   if (!apk || !existsSync(apk)) throw new Error('--apk <Iris-EX.apk> 를 지정하세요');
-  assertNoRealKakaoTalk(android);
+  assertFixtureTarget(android);
   const container = process.env.IRIS_FIXTURE_CONTAINER || 'iris-fixture';
   const address = process.env.IRIS_FIXTURE_HOST
     || spawnSync('docker', ['inspect', '-f', '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}', container], { encoding: 'utf8' }).stdout.trim();
@@ -49,7 +48,6 @@ if (command === 'install') {
   console.log(`토큰 보기: docker exec ${container} cat ${FIXTURE_DIR}/work/token`);
   console.log('메시지 넣기: node tools/fixture/fixture.mjs insert "내용"   ·   끝내기: node tools/fixture/fixture.mjs stop');
 } else if (command === 'stop') {
-  assertNoRealKakaoTalk(android);
   new Daemon(android, '').cleanup();
   removeFixture(android);
   console.log('데몬을 내리고 픽스처를 지웠습니다.');

@@ -11,7 +11,7 @@ import { createHash, randomBytes } from 'node:crypto';
 /**
  * @returns {Promise<{ status: number, headers: Record<string, string|string[]>, body: string, json: any, fingerprint: string|null }>}
  */
-export function request(url, { method = 'GET', headers = {}, body, timeout = 10_000 } = {}) {
+export function request(url, { method = 'GET', headers = {}, body, timeout = 10_000, pin } = {}) {
   const u = new URL(url);
   const lib = u.protocol === 'https:' ? https : http;
   const payload = body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body);
@@ -22,13 +22,20 @@ export function request(url, { method = 'GET', headers = {}, body, timeout = 10_
         method,
         timeout,
         agent: false,
-        rejectUnauthorized: false, // 자체 서명 인증서 — 대신 지문을 돌려주어 호출자가 확인합니다.
+        // 자체 서명 인증서라 CA 검증은 할 수 없습니다. 대신 지문을 돌려주어 호출자가 확인하고,
+        // 호출자가 기대하는 지문(pin)을 주면 다를 때 응답을 버립니다.
+        rejectUnauthorized: false,
         headers: {
           ...(payload === undefined ? {} : { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) }),
           ...headers,
         },
       },
       (res) => {
+        const presented = res.socket.getPeerCertificate?.()?.fingerprint256 ?? null;
+        if (pin && presented !== pin) {
+          res.destroy();
+          return reject(new Error(`certificate fingerprint mismatch: expected ${pin}, got ${presented}`));
+        }
         const chunks = [];
         res.on('data', (c) => chunks.push(c));
         res.on('end', () => {
@@ -40,7 +47,7 @@ export function request(url, { method = 'GET', headers = {}, body, timeout = 10_
             headers: res.headers,
             body: text,
             json,
-            fingerprint: res.socket.getPeerCertificate?.()?.fingerprint256 ?? null,
+            fingerprint: presented,
           });
         });
       }
@@ -55,7 +62,7 @@ export function request(url, { method = 'GET', headers = {}, body, timeout = 10_
  * WebSocket 에 연결합니다 (ws:// 또는 wss://). 텍스트 프레임이 올 때마다 onMessage(text, 도착 시각 ns).
  * 핸드셰이크가 101 이 아니면 `{ status }` 를 담아 거절합니다.
  */
-export function openWebSocket(url, { headers = {}, onMessage = () => {} } = {}) {
+export function openWebSocket(url, { headers = {}, onMessage = () => {}, pin } = {}) {
   const u = new URL(url);
   const secure = u.protocol === 'wss:';
   const port = Number(u.port) || (secure ? 443 : 80);
@@ -77,6 +84,9 @@ export function openWebSocket(url, { headers = {}, onMessage = () => {} } = {}) 
     };
     socket.setTimeout(10_000, () => { if (!upgraded) fail(new Error('websocket handshake timeout')); });
     socket.once(secure ? 'secureConnect' : 'connect', () => {
+      if (secure && pin && socket.getPeerCertificate().fingerprint256 !== pin) {
+        return fail(new Error(`certificate fingerprint mismatch: expected ${pin}`));
+      }
       const lines = [
         `GET ${u.pathname}${u.search} HTTP/1.1`,
         `Host: ${u.host}`,
@@ -89,7 +99,10 @@ export function openWebSocket(url, { headers = {}, onMessage = () => {} } = {}) 
       socket.write(lines.join('\r\n') + '\r\n\r\n');
     });
     socket.on('error', (e) => { if (!upgraded) fail(e); });
-    socket.on('close', () => { state.closed = true; });
+    socket.on('close', () => {
+      state.closed = true;
+      if (!upgraded) reject(new Error('websocket closed before the handshake finished'));
+    });
 
     const send = (opcode, payload = Buffer.alloc(0)) => {
       // 클라이언트 → 서버 프레임은 반드시 마스킹합니다 (RFC 6455).

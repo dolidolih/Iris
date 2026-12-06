@@ -167,8 +167,9 @@ open class RealtimeWatch(
     fun stop() {
         val current = watcher
         watcher = null
-        rechecks.cancel()
         if (current != null) runCatching(current::stop)
+        // 감시를 먼저 풀고 예약을 취소한다 — 반대 순서면 그 사이에 온 이벤트가 새 예약을 남긴다.
+        rechecks.cancel()
     }
 
     /**

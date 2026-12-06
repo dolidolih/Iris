@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Android, FIXTURE_DIR } from './lib/android.mjs';
 import { Daemon } from './lib/daemon.mjs';
-import { assertNoRealKakaoTalk, installFixture, removeFixture } from './lib/fixture.mjs';
+import { assertFixtureTarget, installEmptyFixture, installFixture, removeFixture } from './lib/fixture.mjs';
 import { encrypt } from './lib/kakao-crypt.mjs';
 import { openWebSocket, request } from './lib/net.mjs';
 import { BOT, DATA_DIR, DB_DIR, ROOMS, USERS, insertMessageSql } from './lib/schema.mjs';
@@ -66,7 +66,9 @@ function note(key, value) {
 }
 
 const auth = () => ({ 'X-Iris-Token': daemon.token() });
-const api = (path, init = {}) => request(daemon.base + path, { ...init, headers: { ...auth(), ...(init.headers || {}) } });
+// TLS 시나리오에서 인증서 지문을 확인한 뒤에는 그 지문으로 고정합니다 — 다른 인증서가 나오면 요청이 실패합니다.
+let pinned;
+const api = (path, init = {}) => request(daemon.base + path, { pin: pinned, ...init, headers: { ...auth(), ...(init.headers || {}) } });
 const info = async () => (await api('/ex/info')).json;
 
 function stats(values) {
@@ -90,6 +92,7 @@ async function subscribe() {
   const waiters = new Map();
   const ws = await openWebSocket(`${daemon.wsBase}/ws`, {
     headers: auth(),
+    pin: pinned,
     onMessage(text, at) {
       const frame = JSON.parse(text);
       frames.push({ frame, at });
@@ -125,6 +128,7 @@ async function measureLatency(label, count, { synchronous } = {}) {
   const commit = [];
   let lost = 0;
   let wrongText = 0;
+  let frameBeforeAck = 0;
   for (let i = 0; i < count; i++) {
     const text = `${runId}-${label}-${i} 지연 측정`;
     const plain = i % 10 === 9; // 열 건에 한 건은 암호화하지 않은 행
@@ -136,6 +140,9 @@ async function measureLatency(label, count, { synchronous } = {}) {
       lost++;
       if (sub.frames.length > i - lost) wrongText++;
     } else {
+      // 두 시각 모두 이 프로세스의 같은 시계(hrtime)로 잽니다. sqlite3 의 "끝났다"는 답이 파이프를 건너오는 동안
+      // 프레임이 먼저 도착하면 음수가 되는데, 그때는 0 으로 두고 몇 번이었는지 따로 셉니다.
+      if (at < ackAt) frameBeforeAck++;
       fromAck.push(Math.max(0, Number(at - ackAt) / 1e6));
       fromSend.push(Number(at - sentAt) / 1e6);
     }
@@ -144,7 +151,7 @@ async function measureLatency(label, count, { synchronous } = {}) {
   }
   await writer.close();
   sub.ws.close();
-  const result = { samples: count, lost, commit_to_frame_ms: stats(fromAck), insert_sent_to_frame_ms: stats(fromSend), writer_commit_ms: stats(commit) };
+  const result = { samples: count, lost, frame_before_ack: frameBeforeAck, commit_to_frame_ms: stats(fromAck), insert_sent_to_frame_ms: stats(fromSend), writer_commit_ms: stats(commit) };
   report.measurements[label] = result;
   const s = result.commit_to_frame_ms;
   check(`${label}: ${count}건 모두 도착하고 내용이 원문과 같음`, lost === 0 && wrongText === 0, `유실 ${lost}`);
@@ -358,10 +365,11 @@ const scenarios = {
       const pem = android.must(`cat '${FIXTURE_DIR}/work/tls/cert.pem'`);
       const pemFile = join(mkdtempSync(join(tmpdir(), 'iris-fixture-')), 'cert.pem');
       writeFileSync(pemFile, pem + '\n');
-      const pinned = host('curl', ['-s', '-o', '/dev/null', '-w', '%{http_code}', '--cacert', pemFile, `${daemon.base}/healthz`]);
+      const withCa = host('curl', ['-s', '-o', '/dev/null', '-w', '%{http_code}', '--cacert', pemFile, `${daemon.base}/healthz`]);
       rmSync(dirname(pemFile), { recursive: true });
-      check('curl --cacert <그 인증서> 로는 검증 통과 (IP 가 SAN 에 있음)', pinned.out === '200', `exit ${pinned.code} ${pinned.out}`);
+      check('curl --cacert <그 인증서> 로는 검증 통과 (IP 가 SAN 에 있음)', withCa.out === '200', `exit ${withCa.code} ${withCa.out}`);
     }
+    pinned = health.fingerprint;
     const perms = android.must(`stat -c '%a' '${FIXTURE_DIR}/work/tls' '${FIXTURE_DIR}/work/tls/key.pem' '${FIXTURE_DIR}/work/tls/cert.pem'`).split('\n').join(' ');
     check('개인키 파일은 owner 만 읽음', perms === '700 600 600', perms);
 
@@ -391,6 +399,9 @@ const scenarios = {
     const plainDash = await request(`http://${address}:3001/dashboard?token=${daemon.token()}`);
     const plainCookie = String(plainDash.headers['set-cookie'] || '');
     check('평문 포트 로그인 쿠키는 iris_token_http, Secure 없음', /^iris_token_http=/.test(plainCookie) && !/Secure/i.test(plainCookie));
+    const mismatch = await request(`${daemon.base}/healthz`, { pin: 'AA:BB' }).then(() => '응답을 받음', (e) => e.message);
+    check('고정한 지문과 다른 인증서는 거절 (검증 도구 자체 확인)', mismatch.startsWith('certificate fingerprint mismatch'), mismatch.slice(0, 60));
+    pinned = undefined;
   },
 
   async api() {
@@ -575,7 +586,7 @@ const scenarios = {
     note('no_kakaotalk_dir', { process_alive: none.alive, healthz: none.health, log_tail: none.log.split('\n').filter((l) => l.trim()).slice(-3) });
     check('데이터 폴더가 없으면 이유를 로그에 남김', /KakaoTalk data path not found/.test(none.log));
 
-    android.must(`mkdir -p '${DB_DIR}'`);
+    installEmptyFixture(android);
     const empty = await launch();
     const created = android.sh(`ls -A '${DB_DIR}'`).out;
     note('empty_databases_dir', { process_alive: empty.alive, healthz: empty.health, log_tail: empty.log.split('\n').filter((l) => l.trim()).slice(-3) });
@@ -587,7 +598,7 @@ const scenarios = {
 
 // ── 실행 ─────────────────────────────────────────────────────────────────
 
-assertNoRealKakaoTalk(android);
+assertFixtureTarget(android);
 const prop = (name) => android.sh(`getprop ${name}`).out;
 report.meta = {
   date: new Date().toISOString(),
@@ -613,6 +624,7 @@ try {
   for (const name of SECTIONS) {
     if (!only.includes(name)) continue;
     section = name;
+    pinned = undefined;
     console.log(`\n== ${name} ==`);
     try {
       await scenarios[name]();

@@ -20,7 +20,8 @@
 - DB 는 컨테이너 안의 `sqlite3` 로 만들고, 쓰는 쪽은 `sqlite3` 셸 하나를 열어 둔 채 메시지마다
   `BEGIN IMMEDIATE … INSERT chat_logs … UPDATE chat_rooms … COMMIT` 을 실행합니다.
 - 이름·ID 는 전부 가짜입니다 (`픽스처 그룹방`, `가짜사용자1`, 봇 ID `9000000001`).
-- 진짜 카카오톡이 설치된 기기에서는 실행을 거부합니다 (데이터 폴더를 지우고 새로 만들기 때문).
+- 진짜 카카오톡이 설치된 기기에서는 실행을 거부합니다 (데이터 폴더를 지우고 새로 만들기 때문). 패키지 목록을 읽지 못해도,
+  데이터 폴더가 이미 있는데 픽스처가 만든 표시(`.iris-fixture`)가 없어도 거부합니다.
 
 알아 둘 점: 설치되지 않은 패키지의 데이터 폴더는 안드로이드가 **부팅할 때 지웁니다**
 (`PackageManager: Destroying /data/user/0/com.kakao.talk … Package com.kakao.talk is unknown`). 컨테이너를 다시 켜면
@@ -68,7 +69,7 @@ node --test "tools/fixture/test/*.test.mjs"
 | 호스트 | Ubuntu 26.04, 커널 7.0.0-44-generic, x86_64, Hyper-V 게스트 (KVM 없음), ext4 |
 | 안드로이드 | redroid 14 (`redroid/redroid@sha256:a3e654ca…0092f1c`, 2024-05-27 빌드), API 34, x86_64, SQLite 3.42.0 |
 | Iris-EX | 이 문서를 넣은 PR 의 CI 빌드 (0.1.0 개발판) |
-| 확인 | 117개 항목 모두 통과 (`verify.mjs`), 대시보드는 headless Chromium 으로 따로 확인 |
+| 확인 | `verify.mjs` 의 항목 모두 통과 (전체 실행 117개), 대시보드는 headless Chromium 으로 따로 확인 (16개) |
 
 ### 실시간 감지 — 고친 것이 하나 있습니다
 
