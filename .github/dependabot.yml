@@ -1,0 +1,24 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+
+  # Gradle 의존성(gradle/libs.versions.toml, app/build.gradle.kts)은 upstream 파일입니다. 여기서 버전을 올리면
+  # 매일 하는 upstream 병합이 그 줄에서 충돌하므로(docs/UPSTREAM.md), 일반 버전 업데이트는 upstream 에 맡기고
+  # 동기화로 받습니다. `open-pull-requests-limit: 0` 은 버전 업데이트 PR 만 끕니다 — 알려진 취약점이 있는
+  # 의존성에 대한 보안 업데이트 PR 은 이 제한과 상관없이 계속 열립니다(저장소 설정의 Dependabot security updates).
+  # 보안 업데이트 PR 이 오면 먼저 upstream 에 같은 수정을 보내고, 급하면 여기서 먼저 병합합니다.
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    groups:
+      gradle-security:
+        applies-to: security-updates
+        patterns: ['*']

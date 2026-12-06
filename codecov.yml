@@ -1,0 +1,23 @@
+# Codecov 설정 — 커버리지는 CI(build 워크플로)의 `:app:exCoverageReport` 가 만든 JaCoCo XML 로 올립니다.
+#
+# 수치의 범위는 **우리 코드(app/src/main/java/party/qwer/iris/ex/**)뿐**입니다. 이 저장소는 dolidolih/Iris 의
+# fork 이고, upstream 코드(약 8천 줄)는 이 수치에 들어 있지 않습니다:
+#  - upstream 에서 관리하는 코드라 여기서 테스트를 붙이면 매일 하는 병합이 어려워집니다 (docs/UPSTREAM.md).
+#  - 대부분 실제 기기(카카오톡 DB, Android hidden API, root)가 있어야 돌아서 JVM 단위 테스트로 잴 수 없습니다.
+# 그래서 배지와 README 에는 "coverage (ex/)" 라고 적습니다. 저장소 전체 커버리지가 아닙니다.
+#
+# 줄 90% 하한은 CI 에서도 따로 강제합니다 (gradle/ex-coverage.gradle.kts 의 exMinimumLineCoverage).
+coverage:
+  status:
+    project:
+      default:
+        target: 90%
+        threshold: 1%
+    patch:
+      default:
+        # 새로 바뀐 ex/ 줄은 70% 이상 테스트
+        target: 70%
+        threshold: 5%
+comment:
+  layout: "diff, files"
+  require_changes: true

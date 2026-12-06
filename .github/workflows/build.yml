@@ -28,6 +28,21 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       - name: Unit tests
         run: ./gradlew :app:testDebugUnitTest --no-daemon
+      # 커버리지는 우리 코드(party/qwer/iris/ex/**)만 잽니다 — gradle/ex-coverage.gradle.kts, codecov.yml 참고.
+      - name: Coverage report (ex/)
+        run: |
+          ./gradlew :app:exCoverageReport --no-daemon
+          python3 scripts/ex-coverage-summary.py app/build/reports/ex-coverage/ex-coverage.xml | tee -a "$GITHUB_STEP_SUMMARY"
+      # 줄 커버리지가 하한(gradle/ex-coverage.gradle.kts 의 exMinimumLineCoverage) 아래면 실패합니다.
+      - name: Coverage floor (ex/)
+        run: ./gradlew :app:exCoverageVerify --no-daemon
+      - name: Upload coverage report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ex-coverage
+          path: app/build/reports/ex-coverage/ex-coverage.xml
+          if-no-files-found: error
+          retention-days: 7
       - name: Build APK
         run: ./gradlew :app:assembleDebug --no-daemon
       - name: Checksums
@@ -42,3 +57,28 @@ jobs:
           path: output/Iris-EX.apk*
           if-no-files-found: error
           retention-days: 30
+
+  # Codecov 업로드 — OIDC 토큰만 쓰므로 id-token 권한은 이 작업에만 줍니다 (저장소 비밀 값 없음).
+  # 포크 PR 과 Dependabot PR 에는 OIDC 토큰이 없고, 저장소가 codecov.io 에서 활성화되기 전에는 업로드가
+  # 거절되므로 업로드 실패로 CI 를 깨지 않습니다. 커버리지 하한은 위 build 작업이 따로 강제합니다.
+  codecov:
+    name: Codecov
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ex-coverage
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          files: ex-coverage.xml
+          disable_search: true
+          use_oidc: true
+          fail_ci_if_error: false
