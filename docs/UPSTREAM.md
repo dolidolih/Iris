@@ -31,7 +31,7 @@ upstream 파일에서 고친 곳 전부입니다. 충돌이 나면 이 표대로
 | `IrisServer.kt` | `routing {` 첫 줄 | `ex.ExServer.routes(this)` |
 | `IrisServer.kt` | `/dashboard` 의 `get` | `ex.ExServer.dashboardHtml()` 을 응답, upstream 화면은 `get("classic")` 으로 |
 | `IrisServer.kt` | `queryOne()` | `ex.QueryGuard.check(sql)` |
-| `app/build.gradle.kts` | 파일 맨 끝 | `apply(from = "../gradle/ex-coverage.gradle.kts")` — 테스트 전용 의존성(`ktor-server-test-host`)과 ex/ JaCoCo 커버리지 작업. 내용은 전부 `gradle/ex-coverage.gradle.kts`(우리 파일)에 있고 `gradle/libs.versions.toml` 은 고치지 않음 |
+| `app/build.gradle.kts` | `plugins { }` 블록 다음 (기존 줄은 건드리지 않고 한 줄만 추가) | `apply(from = "../gradle/ex-coverage.gradle.kts")` — 테스트 전용 의존성(`ktor-server-test-host`)과 ex/ JaCoCo 커버리지 작업. 내용은 전부 `gradle/ex-coverage.gradle.kts`(우리 파일)에 있고 `gradle/libs.versions.toml` 은 고치지 않음 |
 
 확인: `git diff upstream/main -- app/src/main/java/party/qwer/iris ':!app/src/main/java/party/qwer/iris/ex' app/build.gradle.kts build.gradle.kts gradle/libs.versions.toml`
 의 결과가 위 표와 같아야 합니다.

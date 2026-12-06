@@ -55,7 +55,7 @@ class ExServerTlsTest {
                 setCertificateEntry("iris", certificate)
             }
             val factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(pinned) }
-            val context = SSLContext.getInstance("TLS").apply { init(null, factory.trustManagers, null) }
+            val context = SSLContext.getInstance("TLSv1.3").apply { init(null, factory.trustManagers, null) }
 
             fun open(path: String) = (URL("https://127.0.0.1:$port$path").openConnection() as HttpsURLConnection).apply {
                 sslSocketFactory = context.socketFactory

@@ -47,7 +47,13 @@ if git merge --no-ff --no-edit -m "Merge upstream dolidolih/Iris@$short" upstrea
   fi
   git push --quiet origin "$branch"
   body="$(printf 'upstream [dolidolih/Iris](https://github.com/dolidolih/Iris) 의 새 커밋 %s개를 합칩니다 (`%s` 까지).\n\n%s\n\n확인할 것: `build` 워크플로 통과, `docs/UPSTREAM.md` 의 연결 지점 목록이 그대로인지.\n\nupstream README 가 바뀌었다면 `docs/upstream/README.md` 의 diff 를 보고 우리 문서에 반영합니다.' "$count" "$short" "$log")"
-  gh pr create --base main --head "$branch" --title "upstream 동기화: dolidolih/Iris@$short" --body "$body"
+  if ! gh pr create --base main --head "$branch" --title "upstream 동기화: dolidolih/Iris@$short" --body "$body"; then
+    # 조직 설정이 "Actions 가 PR 을 만들 수 있음"을 막고 있으면 여기로 온다. 브랜치는 이미 올라가 있어서
+    # 다음 실행은 "이미 PR 이 있다"고 보고 지나가므로, 조용히 묻히지 않게 이슈로 알린다.
+    gh issue create --title "upstream 동기화: PR 을 열지 못했습니다 (dolidolih/Iris@$short)" \
+      --body "$(printf '`%s` 브랜치는 올렸지만 PR 을 만들지 못했습니다. 아래 주소에서 직접 PR 을 열어 주세요.\n\nhttps://github.com/%s/compare/main...%s?expand=1\n\n조직 설정 Actions → General → "Allow GitHub Actions to create and approve pull requests" 가 꺼져 있으면 이렇게 됩니다.\n\n%s' "$branch" "${GITHUB_REPOSITORY:-delivery-junior/Iris-EX}" "$branch" "$body")" \
+      || echo "could not open an issue either"
+  fi
   # GITHUB_TOKEN 으로 만든 PR 은 pull_request 워크플로를 깨우지 않으므로 직접 실행한다.
   # main 의 필수 검사는 build 와 CodeQL 이다 — 둘 다 동기화 브랜치에서 돌려야 PR 을 병합할 수 있다.
   gh workflow run build.yml --ref "$branch" || echo "could not start build for $branch"

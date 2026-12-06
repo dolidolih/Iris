@@ -1,5 +1,5 @@
 // [EX] Iris-EX 전용 빌드 설정 — upstream 에 없는 파일입니다.
-// app/build.gradle.kts 맨 끝의 `apply(from = "../gradle/ex-coverage.gradle.kts")` 한 줄로 붙습니다 (docs/UPSTREAM.md).
+// app/build.gradle.kts 의 `plugins { }` 블록 다음에 넣은 `apply(from = "../gradle/ex-coverage.gradle.kts")` 한 줄로 붙습니다 (docs/UPSTREAM.md).
 //
 //  - 단위 테스트 전용 의존성 (upstream 의 gradle/libs.versions.toml 을 건드리지 않으려고 여기 둡니다)
 //  - ex/ 코드의 JaCoCo 커버리지: `:app:exCoverageReport`, 하한 검사 `:app:exCoverageVerify`
