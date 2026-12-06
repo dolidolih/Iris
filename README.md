@@ -19,8 +19,9 @@
 **상태: 0.1 (개발 중).** 단위 테스트와 APK 빌드는 CI 에서 확인합니다. 실시간 감지와 TLS 는 실제 기기·redroid
 에서의 검증이 아직 남아 있습니다 — 진행 상황은 [ROADMAP](docs/ROADMAP.md) 에 적습니다.
 
-커버리지 배지는 **Iris-EX 가 더한 코드(`party/qwer/iris/ex/`)만** 잰 수치입니다. upstream 코드는 upstream 에서
-관리하고 대부분 실제 기기가 있어야 돌아서 넣지 않았습니다 ([codecov.yml](codecov.yml)).
+커버리지 배지는 **Iris-EX 가 더한 코드(`party/qwer/iris/ex/`)만** 잰 수치입니다. upstream 코드(약 7천 줄)는
+upstream 에서 관리하고 대부분 실제 기기가 있어야 돌아서 넣지 않았습니다. 저장소 전체 커버리지가 아닙니다
+([codecov.yml](codecov.yml)).
 
 ## upstream Iris 와 다른 점
 
