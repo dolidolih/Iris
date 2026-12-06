@@ -12,8 +12,9 @@ git fetch --quiet upstream main
 
 # .gitattributes 의 `merge=ours` 가 동작하려면 드라이버가 등록되어 있어야 한다.
 git config merge.ours.driver true
-git config user.name  "${GIT_AUTHOR_NAME:-github-actions[bot]}"
-git config user.email "${GIT_AUTHOR_EMAIL:-41898282+github-actions[bot]@users.noreply.github.com}"
+# 로컬에서 돌릴 때는 이미 설정된 작성자를 그대로 쓴다.
+git config user.name  >/dev/null 2>&1 || git config user.name  "github-actions[bot]"
+git config user.email >/dev/null 2>&1 || git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
 base="$(git rev-parse HEAD)"
 upstream_sha="$(git rev-parse upstream/main)"
