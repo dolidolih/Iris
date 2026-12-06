@@ -11,6 +11,7 @@ import io.ktor.server.application.call
 import io.ktor.server.engine.connector
 import io.ktor.server.engine.sslConnector
 import io.ktor.server.netty.NettyApplicationEngine
+import io.ktor.server.plugins.origin
 import io.ktor.server.request.httpMethod
 import io.ktor.server.request.path
 import io.ktor.server.response.respond
@@ -84,6 +85,7 @@ object ExServer {
                 ?: call.request.headers[IrisAuth.HEADER]
                 ?: queryToken
                 ?: call.request.cookies[IrisAuth.COOKIE]
+                ?: call.request.cookies[IrisAuth.COOKIE_PLAIN]
             val isDashboardPage = call.request.httpMethod == HttpMethod.Get &&
                 (path == "/dashboard" || path == "/dashboard/")
 
@@ -104,13 +106,16 @@ object ExServer {
 
             // /dashboard?token=... 으로 한 번 들어오면 쿠키를 심고, 토큰이 주소창에 남지 않게 돌려보낸다.
             if (auth.enabled && queryToken != null && isDashboardPage) {
+                val overTls = call.request.origin.scheme == "https"
                 call.response.cookies.append(
                     Cookie(
-                        name = IrisAuth.COOKIE,
+                        name = if (overTls) IrisAuth.COOKIE else IrisAuth.COOKIE_PLAIN,
                         value = queryToken,
                         path = "/",
                         httpOnly = true,
-                        secure = deps.tls.enabled,
+                        // 이 요청이 실제로 HTTPS 로 들어왔을 때만 Secure. IRIS_TLS_PLAIN_PORT 의 평문
+                        // 포트로 들어온 요청에 Secure 를 붙이면 브라우저가 쿠키를 돌려보내지 않는다.
+                        secure = overTls,
                         extensions = mapOf("SameSite" to "Strict")
                     )
                 )

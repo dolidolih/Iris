@@ -26,6 +26,13 @@ object IrisAuth {
     const val QUERY_PARAM = "token"
     const val COOKIE = "iris_token"
 
+    /**
+     * 평문 HTTP 로 로그인했을 때 쓰는 쿠키 이름. 브라우저는 평문 응답이 같은 이름의 Secure 쿠키를
+     * 덮어쓰지 못하게 막으므로, HTTPS 로 한 번 로그인한 브라우저가 평문 포트로도 로그인할 수 있게
+     * 이름을 따로 둔다.
+     */
+    const val COOKIE_PLAIN = "iris_token_http"
+
     /** 인증 없이 열어 두는 경로 — 생존 확인용, 아무 정보도 내주지 않는다. */
     const val HEALTH_PATH = "/healthz"
 
