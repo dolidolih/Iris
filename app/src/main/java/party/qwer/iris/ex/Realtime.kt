@@ -2,6 +2,8 @@ package party.qwer.iris.ex
 
 import android.os.FileObserver
 import java.io.File
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
@@ -23,7 +25,22 @@ import java.util.concurrent.atomic.AtomicLong
  * 데몬이 쓰는 하나뿐인 인스턴스다 — 프로세스 환경변수와 inotify([InotifyWatcher])로 만든다.
  * 동작은 전부 [RealtimeWatch] 에 있다.
  */
-object Realtime : RealtimeWatch(System::getenv, ::InotifyWatcher)
+object Realtime : RealtimeWatch(System::getenv, ::InotifyWatcher, RecheckTimer())
+
+/**
+ * "조금 뒤에 한 번 실행"을 예약하는 실제 타이머 — 데몬 스레드 하나. 돌려준 것을 실행하면 예약이 취소된다.
+ * 스레드는 처음 예약할 때 만들어진다.
+ */
+internal class RecheckTimer : (Long, Runnable) -> Runnable {
+    private val executor = ScheduledThreadPoolExecutor(1) { task ->
+        Thread(task, "Iris-Realtime-Recheck").apply { isDaemon = true }
+    }.apply { removeOnCancelPolicy = true }
+
+    override fun invoke(delayMs: Long, task: Runnable): Runnable {
+        val scheduled = executor.schedule(task, delayMs, TimeUnit.MILLISECONDS)
+        return Runnable { scheduled.cancel(false) }
+    }
+}
 
 /** 걸려 있는 디렉터리 감시 하나. [stop] 으로 푼다. */
 fun interface DirWatcher {
@@ -60,15 +77,27 @@ internal const val INOTIFY_MASK =
  *
  * @param env 환경변수 조회 (`System::getenv`)
  * @param watch 디렉터리에 감시를 걸고 바뀐 파일 이름을 콜백으로 넘기는 함수. 실패하면 예외.
+ * @param timer (지연 ms, 할 일) 을 예약하고 취소 손잡이를 돌려주는 함수 — [TrailingChecks] 가 쓴다.
  */
 open class RealtimeWatch(
     env: (String) -> String?,
-    private val watch: (File, (String?) -> Unit) -> DirWatcher
+    private val watch: (File, (String?) -> Unit) -> DirWatcher,
+    timer: (Long, Runnable) -> Runnable
 ) {
+    /** 타이머 없이 — 파일 변경 뒤의 다시 확인을 예약하지 않는다. */
+    constructor(env: (String) -> String?, watch: (File, (String?) -> Unit) -> DirWatcher) :
+        this(env, watch, { _, _ -> Runnable {} })
+
     val enabled: Boolean = RealtimePolicy.parseEnabled(env("IRIS_REALTIME"))
 
     private val fallbackDelayMs: Long =
         RealtimePolicy.parseFallbackMs(env("IRIS_REALTIME_FALLBACK_MS"))
+
+    private val rechecks =
+        TrailingChecks(RealtimePolicy.parseRecheckMs(env("IRIS_REALTIME_RECHECK_MS")), timer)
+
+    /** 마지막 파일 변경 뒤에 다시 확인하는 시점들(ms). 비어 있으면 다시 확인하지 않는다. */
+    val recheckDelaysMs: List<Long> get() = rechecks.delaysMs
 
     @Volatile
     private var watcher: DirWatcher? = null
@@ -112,7 +141,10 @@ open class RealtimeWatch(
             watcher = watch(dir) { name -> onFileChanged(name, onChange) }
             watchedDir = dir.path
             lastError = null
-            println("Realtime: watching ${dir.path} (fallback poll ${fallbackDelayMs}ms)")
+            println(
+                "Realtime: watching ${dir.path} (fallback poll ${fallbackDelayMs}ms, " +
+                    "recheck after [${recheckDelaysMs.joinToString(",")}] ms)"
+            )
             true
         } catch (t: Throwable) {
             lastError = "${t.javaClass.simpleName}: ${t.message}"
@@ -127,12 +159,15 @@ open class RealtimeWatch(
         events.incrementAndGet()
         lastEventAtMs = System.currentTimeMillis()
         runCatching(onChange)
+        // 이 순간에는 커밋이 아직 보이지 않을 수 있다 — 조금 뒤에 몇 번 더 본다 (TrailingChecks).
+        rechecks.arm(Runnable { runCatching(onChange) })
     }
 
     @Synchronized
     fun stop() {
         val current = watcher
         watcher = null
+        rechecks.cancel()
         if (current != null) runCatching(current::stop)
     }
 
@@ -159,6 +194,23 @@ object RealtimePolicy {
     fun parseFallbackMs(value: String?): Long =
         value?.trim()?.toLongOrNull()?.takeIf { it >= 50 } ?: DEFAULT_FALLBACK_MS
 
+    /** 마지막 파일 변경 뒤에 다시 확인하는 시점(ms) 기본값. */
+    val DEFAULT_RECHECK_MS: List<Long> = listOf(2, 5, 12, 30, 80, 200, 500)
+
+    /** 다시 확인 시점으로 받아들이는 가장 큰 값(ms). */
+    const val MAX_RECHECK_MS = 10_000L
+
+    /**
+     * `IRIS_REALTIME_RECHECK_MS` — 쉼표로 나눈 ms 목록(`2,5,12`). `off` 면 다시 확인하지 않는다.
+     * 숫자가 아니거나 1~[MAX_RECHECK_MS] 밖의 값이 하나라도 있으면 기본값.
+     */
+    fun parseRecheckMs(value: String?): List<Long> {
+        val text = value?.trim() ?: return DEFAULT_RECHECK_MS
+        if (text.equals("off", ignoreCase = true)) return emptyList()
+        val parsed = text.split(',').map { it.trim().toLongOrNull()?.takeIf { ms -> ms in 1..MAX_RECHECK_MS } }
+        return if (parsed.contains(null)) DEFAULT_RECHECK_MS else parsed.filterNotNull().distinct().sorted()
+    }
+
     /** 감시가 살아 있으면 설정값보다 느린 안전망 간격으로, 죽어 있으면 설정값 그대로. */
     fun delay(active: Boolean, configured: Long, fallbackMs: Long): Long =
         if (active) maxOf(configured, fallbackMs) else configured
@@ -176,6 +228,36 @@ object ChangeFilter {
     fun isRelevant(name: String?): Boolean {
         if (name == null) return false
         return name == "KakaoTalk.db" || name == "KakaoTalk.db-wal" || name == "KakaoTalk.db-journal"
+    }
+}
+
+/**
+ * 마지막 파일 변경 뒤에 몇 번 더 확인하게 한다.
+ *
+ * inotify 이벤트는 `write()` 가 끝난 순간에 온다. 그런데 SQLite 의 커밋이 다른 연결에 보이는 것은 그보다
+ * 늦다 — WAL 은 프레임을 쓰고 (`synchronous=FULL` 이면 fsync 까지 한 뒤) 공유 메모리의 인덱스를 고쳐야
+ * 보이고, 롤백 저널은 본 파일을 쓴 뒤 저널을 지워야 보인다. 그 사이에는 파일 이벤트가 더 오지 않는다.
+ * 그래서 이벤트를 받자마자 한 번만 읽으면 "아직 없음"으로 끝나고, 새 메시지는 안전망 폴링 때에야 나간다
+ * (redroid 14 에서 측정: fsync 하는 쓰기의 지연 중앙값이 약 0.8초 — docs/VERIFICATION.md).
+ *
+ * 이벤트가 올 때마다 앞서 예약한 확인을 취소하고 [delaysMs] 뒤의 확인들을 새로 예약한다. 확인 한 번은
+ * 색인을 타는 `count(*)` 질의 하나라 싸다.
+ *
+ * @param timer (지연 ms, 할 일) 을 예약하고, 실행하면 그 예약이 취소되는 손잡이를 돌려주는 함수
+ */
+class TrailingChecks(val delaysMs: List<Long>, private val timer: (Long, Runnable) -> Runnable) {
+    private var pending: List<Runnable> = emptyList()
+
+    @Synchronized
+    fun arm(check: Runnable) {
+        cancel()
+        pending = delaysMs.map { timer(it, check) }
+    }
+
+    @Synchronized
+    fun cancel() {
+        pending.forEach(Runnable::run)
+        pending = emptyList()
     }
 }
 
