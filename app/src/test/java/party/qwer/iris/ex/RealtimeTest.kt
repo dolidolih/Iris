@@ -7,6 +7,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 class RealtimeTest {
     @Test
@@ -253,6 +256,134 @@ class RealtimeTest {
         assertFalse(realtime.active)
     }
 
+    // ── 파일 변경 뒤의 다시 확인 ─────────────────────────────────────────
+    //
+    // inotify 는 write() 직후에 오고 커밋은 그 뒤(fsync 뒤)에 보인다 — 한 번만 읽으면 놓친다 (docs/VERIFICATION.md).
+
+    @Test
+    fun aChangeIsCheckedAgainAfterTheWriteBecauseTheCommitLandsLater() {
+        val watchers = FakeWatchers()
+        val timer = FakeTimer()
+        val realtime = RealtimeWatch(envOf(), watchers::watch, timer::schedule)
+        var called = 0
+        assertEquals(RealtimePolicy.DEFAULT_RECHECK_MS, realtime.recheckDelaysMs)
+        assertTrue(realtime.start(tempDir("realtime").path) { called++ })
+
+        watchers.created.single().onFile("KakaoTalk.db-wal")
+
+        // 바로 한 번, 그리고 예약된 시점마다 한 번씩.
+        assertEquals(1, called)
+        assertEquals(RealtimePolicy.DEFAULT_RECHECK_MS, timer.scheduled.map { it.delayMs })
+        timer.scheduled.forEach { it.task.run() }
+        assertEquals(1 + RealtimePolicy.DEFAULT_RECHECK_MS.size, called)
+        assertEquals(1L, realtime.events.get())
+    }
+
+    @Test
+    fun aNewChangeReplacesTheChecksScheduledByTheOneBefore() {
+        val watchers = FakeWatchers()
+        val timer = FakeTimer()
+        val realtime = RealtimeWatch(envOf("IRIS_REALTIME_RECHECK_MS" to "10,40"), watchers::watch, timer::schedule)
+        assertTrue(realtime.start(tempDir("realtime").path) {})
+        val watcher = watchers.created.single()
+
+        watcher.onFile("KakaoTalk.db-wal")
+        watcher.onFile("KakaoTalk.db-shm") // 보지 않는 파일은 예약을 건드리지 않는다
+        assertEquals(listOf(10L, 40L), timer.scheduled.map { it.delayMs })
+        assertEquals(0, timer.scheduled.count { it.cancelled })
+
+        watcher.onFile("KakaoTalk.db-wal")
+        assertEquals(listOf(10L, 40L, 10L, 40L), timer.scheduled.map { it.delayMs })
+        assertEquals(listOf(true, true, false, false), timer.scheduled.map { it.cancelled })
+    }
+
+    @Test
+    fun stopCancelsTheScheduledChecks() {
+        val watchers = FakeWatchers()
+        val timer = FakeTimer()
+        val realtime = RealtimeWatch(envOf("IRIS_REALTIME_RECHECK_MS" to "10"), watchers::watch, timer::schedule)
+        assertTrue(realtime.start(tempDir("realtime").path) {})
+        watchers.created.single().onFile("KakaoTalk.db")
+
+        realtime.stop()
+
+        assertTrue(timer.scheduled.single().cancelled)
+    }
+
+    @Test
+    fun aFailingRecheckDoesNotEscapeTheTimerThread() {
+        val watchers = FakeWatchers()
+        val timer = FakeTimer()
+        val realtime = RealtimeWatch(envOf("IRIS_REALTIME_RECHECK_MS" to "10"), watchers::watch, timer::schedule)
+        assertTrue(realtime.start(tempDir("realtime").path) { throw IllegalStateException("scheduler is gone") })
+        watchers.created.single().onFile("KakaoTalk.db-wal")
+
+        timer.scheduled.single().task.run() // 예외가 올라오면 이 테스트가 실패한다
+
+        assertEquals(1L, realtime.events.get())
+    }
+
+    @Test
+    fun recheckOffSchedulesNothing() {
+        val watchers = FakeWatchers()
+        val timer = FakeTimer()
+        val realtime = RealtimeWatch(envOf("IRIS_REALTIME_RECHECK_MS" to "off"), watchers::watch, timer::schedule)
+        var called = 0
+        assertTrue(realtime.start(tempDir("realtime").path) { called++ })
+
+        watchers.created.single().onFile("KakaoTalk.db-wal")
+
+        assertEquals(1, called)
+        assertTrue(realtime.recheckDelaysMs.isEmpty())
+        assertTrue(timer.scheduled.isEmpty())
+    }
+
+    @Test
+    fun recheckTimesComeFromACommaSeparatedList() {
+        val byDefault = RealtimePolicy.DEFAULT_RECHECK_MS
+        assertEquals(byDefault, RealtimePolicy.parseRecheckMs(null))
+        assertEquals(emptyList<Long>(), RealtimePolicy.parseRecheckMs(" OFF "))
+        assertEquals(listOf(1L, 5L, 20L), RealtimePolicy.parseRecheckMs(" 5, 1,20,5 "))
+        assertEquals(listOf(RealtimePolicy.MAX_RECHECK_MS), RealtimePolicy.parseRecheckMs("10000"))
+        // 하나라도 읽을 수 없거나 범위를 벗어나면 통째로 기본값.
+        assertEquals(byDefault, RealtimePolicy.parseRecheckMs(""))
+        assertEquals(byDefault, RealtimePolicy.parseRecheckMs("3,,4"))
+        assertEquals(byDefault, RealtimePolicy.parseRecheckMs("3,soon"))
+        assertEquals(byDefault, RealtimePolicy.parseRecheckMs("0"))
+        assertEquals(byDefault, RealtimePolicy.parseRecheckMs("10001"))
+        assertTrue(byDefault.isNotEmpty() && byDefault == byDefault.sorted())
+    }
+
+    @Test
+    fun trailingChecksCancelWhatTheyScheduled() {
+        val timer = FakeTimer()
+        val checks = TrailingChecks(listOf(3, 9), timer::schedule)
+        var ran = 0
+
+        checks.cancel() // 예약한 적이 없어도 괜찮다
+        checks.arm { ran++ }
+        checks.cancel()
+        checks.cancel()
+
+        assertEquals(listOf(3L, 9L), timer.scheduled.map { it.delayMs })
+        assertTrue(timer.scheduled.all { it.cancelled })
+        assertEquals(0, ran)
+    }
+
+    @Test
+    fun theRealTimerRunsLaterAndCanBeCancelled() {
+        val timer = RecheckTimer()
+        val ran = CountDownLatch(1)
+        val cancelled = AtomicBoolean(false)
+
+        val far = timer(60_000, Runnable { cancelled.set(true) })
+        far.run()
+        timer(1, Runnable { ran.countDown() })
+
+        assertTrue(ran.await(10, TimeUnit.SECONDS))
+        assertFalse(cancelled.get())
+    }
+
     // ── 실제 구현: android.os.FileObserver ────────────────────────────────
     //
     // 단위 테스트의 android.jar 는 구현이 빈 스텁이다(gradle/ex-coverage.gradle.kts 의 isReturnDefaultValues).
@@ -293,6 +424,21 @@ class RealtimeTest {
             Realtime.stop()
         }
         assertFalse(Realtime.active)
+    }
+
+    /** 예약을 기록만 하는 가짜 타이머 — 테스트가 [Scheduled.task] 를 직접 돌린다. */
+    private class FakeTimer {
+        class Scheduled(val delayMs: Long, val task: Runnable) {
+            var cancelled = false
+        }
+
+        val scheduled = ArrayList<Scheduled>()
+
+        fun schedule(delayMs: Long, task: Runnable): Runnable {
+            val entry = Scheduled(delayMs, task)
+            scheduled += entry
+            return Runnable { entry.cancelled = true }
+        }
     }
 
     /** 감시를 거는 대신 기록만 하는 가짜 — 테스트가 [Watch.onFile] 로 파일 변경을 흉내 낸다. */

@@ -41,7 +41,9 @@ Iris 는 **카카오톡이 설치된 안드로이드 안에서 root 로 도는 �
    - **Iris-EX**: `ex/Realtime` 이 DB 폴더를 inotify 로 지켜보다가 `KakaoTalk.db-wal` 이 수정되면
      `DBObserver.pokeNow()` 로 즉시 한 번 돌립니다. 카카오톡은 SQLite WAL 모드로 쓰기 때문에 커밋마다
      이 파일이 바뀝니다. 연속된 알림은 `Coalescer` 가 "대기 중인 확인 1개"로 합칩니다. 정기 폴링은
-     1초 간격 안전망으로 남습니다.
+     1초 간격 안전망으로 남습니다. 알림은 쓰기가 끝난 순간에 오고 커밋은 그보다 조금 늦게(fsync 뒤)
+     보이므로, `TrailingChecks` 가 마지막 알림 뒤 2~500ms 사이에 몇 번 더 확인합니다
+     ([측정](VERIFICATION.md#실시간-감지--고친-것이-하나-있습니다)).
 3. **복호화** (`KakaoDecrypt`). `message`·`attachment`·`supplement` 는 AES 로 암호화되어 있고, 키는
    보낸 사람의 `user_id` 와 `v.enc` 값에서 유도합니다(jiru/kakaodecrypt 방식). 봇 자신의 행은 봇 계정 ID
    (`Configurable.botId`)가 필요합니다.
@@ -100,7 +102,7 @@ app/src/main/java/party/qwer/iris/
     │                        ExDeps(환경변수·자산·설정을 밖에서 받는 이음매 — 단위 테스트용)
     ├── IrisAuth.kt          토큰 인증 (TokenAuth: 토큰 출처 결정·비교)
     ├── QueryGuard.kt        /query 읽기 전용 판정
-    ├── Realtime.kt          RealtimeWatch(감시 상태), InotifyWatcher(FileObserver), RealtimePolicy(간격·모드 판단), Coalescer
+    ├── Realtime.kt          RealtimeWatch(감시 상태), InotifyWatcher(FileObserver), RealtimePolicy(간격·모드 판단), Coalescer, TrailingChecks(변경 뒤 다시 확인)
     ├── IrisTls.kt           인증서 읽기·보관 (TlsSetup), PEM
     └── SelfSignedCert.kt    자체 서명 인증서 생성 (DER 직접 작성)
 
