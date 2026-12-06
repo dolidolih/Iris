@@ -33,15 +33,16 @@ extensions.getByName("android").withGroovyBuilder {
 // DefaultWiringTest 는 가짜를 넣지 않은 기본 연결(ExDeps.default)을 확인합니다. 그 연결이 닿는 기기 쪽 자리를
 // 빌드 폴더로 돌립니다:
 //  - 작업 폴더(토큰 파일, 자체 서명 인증서)와 설정 파일 → build/tmp/ex-test/
-//  - APK 의 assets/ (upstream AssetManager 가 클래스패스에서 읽음) → build/ex-test-classpath/assets/
-val exTestAssets = tasks.register<Sync>("exTestAssets") {
-    description = "Copies src/main/assets to a classpath root so unit tests read them the way the APK does"
-    from("src/main/assets")
-    into(layout.buildDirectory.dir("ex-test-classpath/assets"))
+//  - APK 의 assets/ (upstream AssetManager 가 클래스패스의 `assets/…` 로 읽음) → jar 로 묶어 테스트 클래스패스에
+val exTestAssets = tasks.register<Jar>("exTestAssets") {
+    description = "Packs src/main/assets as assets/** so unit tests read them from the classpath the way the APK does"
+    archiveFileName.set("ex-test-assets.jar")
+    destinationDirectory.set(layout.buildDirectory.dir("ex-test"))
+    from("src/main/assets") { into("assets") }
 }
 
 dependencies {
-    "testRuntimeOnly"(files(layout.buildDirectory.dir("ex-test-classpath")).builtBy(exTestAssets))
+    "testRuntimeOnly"(files(exTestAssets))
 }
 
 tasks.withType<Test>().configureEach {
