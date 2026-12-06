@@ -11,6 +11,7 @@ import io.ktor.server.application.call
 import io.ktor.server.engine.connector
 import io.ktor.server.engine.sslConnector
 import io.ktor.server.netty.NettyApplicationEngine
+import io.ktor.server.plugins.origin
 import io.ktor.server.request.httpMethod
 import io.ktor.server.request.path
 import io.ktor.server.response.respond
@@ -110,7 +111,9 @@ object ExServer {
                         value = queryToken,
                         path = "/",
                         httpOnly = true,
-                        secure = deps.tls.enabled,
+                        // 이 요청이 실제로 HTTPS 로 들어왔을 때만 Secure. IRIS_TLS_PLAIN_PORT 의 평문
+                        // 포트로 들어온 요청에 Secure 를 붙이면 브라우저가 쿠키를 돌려보내지 않는다.
+                        secure = call.request.origin.scheme == "https",
                         extensions = mapOf("SameSite" to "Strict")
                     )
                 )

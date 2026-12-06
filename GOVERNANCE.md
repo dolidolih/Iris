@@ -35,10 +35,10 @@ GitHub 조직 `delivery-junior` 의 소유자(owner)는 두 계정(@delivery-jr,
   - 리뷰 스레드가 모두 해결(resolve)됨.
   - `main` 에 대한 직접 push, 강제 push, 삭제는 금지됩니다.
   - **우회 없음** — 이 규칙은 조직·저장소 관리자에게도 똑같이 적용됩니다.
-- **필수 승인 수는 현재 0건입니다.** 같은 저장소에서 올린 PR 에는 @delivery-jr-automate 의 AI 자동 검토가 남지만,
-  아직 병합 조건은 아닙니다. 이 저장소에서 AI 검토가 안정적으로 도는 것을 확인한 뒤
-  [CODEOWNERS](./.github/CODEOWNERS)(@delivery-jr, @delivery-jr-automate) 승인 1건을 필수로 올릴 계획이고,
-  올리면 이 문서를 고칩니다.
+- **[CODEOWNERS](./.github/CODEOWNERS)(@delivery-jr, @delivery-jr-automate) 승인 1건이 필수입니다.** 승인은 마지막 push
+  뒤의 것이어야 합니다. 메인테이너가 올린 PR 의 승인은 보통 @delivery-jr-automate 의 AI 자동 검토이고, 리뷰 본문에
+  그렇게 표시됩니다 — 사람의 독립 리뷰가 아닙니다. upstream 동기화 PR 처럼 AI 검토가 돌지 않는 PR 은
+  @delivery-jr 가 직접 확인하고 승인합니다.
 - **병합 방식**: upstream 동기화 PR(`sync/upstream-*`)은 upstream 이력을 보존하려고 **merge 커밋**으로 합칩니다.
   그래서 `main` 에 선형 이력을 요구하지 않습니다. 그 밖의 PR 은 merge 커밋 또는 squash 로 합칩니다. rebase 병합은 쓰지 않습니다.
 - 기능 추가·동작 변경은 메인테이너가 결정합니다. 큰 변경은 먼저 이슈로 제안해 주세요. upstream 과 호환되지 않는
@@ -78,6 +78,6 @@ There is one primary maintainer, @delivery-jr. A second maintainer account, @del
 CEO and the maintenance team, is a GitHub org owner and repo admin, so work can continue if the primary maintainer is
 unavailable. Every change goes through a pull request to `main`, protected by a ruleset with no bypass: required checks
 (`build` and CodeQL) on an up-to-date branch, resolved review threads, no direct or force push, no deletion. Linear
-history is not required because upstream is merged with merge commits. **Required approvals are currently 0**; reviews
-left by @delivery-jr-automate are AI-automated reviews, say so in the review body, and are not an independent human
-review. The plan is to require one CODEOWNER approval once the AI review workflow has proven stable here.
+history is not required because upstream is merged with merge commits. **One CODEOWNER approval, given after the last push, is required.**
+Approvals left by @delivery-jr-automate are AI-automated reviews, say so in the review body, and are not an independent
+human review; pull requests the AI reviewer does not run on (e.g. upstream sync) are approved by @delivery-jr.

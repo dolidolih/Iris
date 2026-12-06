@@ -174,9 +174,13 @@ class ExServerTest {
     }
 
     @Test
-    fun cookieIsSecureWhenTlsIsOn() = withServer(deps("IRIS_TOKEN" to token, "IRIS_TLS" to "on")) { client ->
-        val cookie = client.get("/dashboard?token=$token").headers[HttpHeaders.SetCookie]!!
-        assertTrue(cookie, cookie.split(";").map { it.trim() }.contains("Secure"))
+    fun cookieIsSecureOnlyForHttpsRequests() = withServer(deps("IRIS_TOKEN" to token, "IRIS_TLS" to "on")) { client ->
+        val overTls = client.get("https://localhost/dashboard?token=$token").headers[HttpHeaders.SetCookie]!!
+        assertTrue(overTls, overTls.split(";").map { it.trim() }.contains("Secure"))
+
+        // TLS 가 켜져 있어도 평문 포트(IRIS_TLS_PLAIN_PORT)로 들어온 요청에는 붙이지 않는다.
+        val overPlain = client.get("http://localhost/dashboard?token=$token").headers[HttpHeaders.SetCookie]!!
+        assertFalse(overPlain, overPlain.split(";").map { it.trim() }.contains("Secure"))
     }
 
     @Test

@@ -3,7 +3,9 @@
 [![build](https://github.com/delivery-junior/Iris-EX/actions/workflows/build.yml/badge.svg)](https://github.com/delivery-junior/Iris-EX/actions/workflows/build.yml)
 [![CodeQL](https://github.com/delivery-junior/Iris-EX/actions/workflows/codeql.yml/badge.svg)](https://github.com/delivery-junior/Iris-EX/actions/workflows/codeql.yml)
 [![coverage (ex/)](https://codecov.io/gh/delivery-junior/Iris-EX/graph/badge.svg)](https://codecov.io/gh/delivery-junior/Iris-EX)
+[![Codacy Badge](https://app.codacy.com/project/badge/Grade/e413d1b5c78e4f30b2e18c7f2417eb3c)](https://app.codacy.com/gh/delivery-junior/Iris-EX/dashboard)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/delivery-junior/Iris-EX/badge)](https://scorecard.dev/viewer/?uri=github.com/delivery-junior/Iris-EX)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17563/badge)](https://www.bestpractices.dev/projects/17563)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](./LICENSE-MIT)
 
 카카오톡 안드로이드 앱의 DB 를 읽어 봇을 만들 수 있게 해 주는 데몬 [Iris](https://github.com/dolidolih/Iris) 를,
