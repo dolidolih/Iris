@@ -47,6 +47,8 @@ class Main {
                 val dbObserver = DBObserver(kakaoDb, observerHelper)
                 dbObserver.startPolling()
                 println("DBObserver started")
+                // [EX] KakaoTalk DB 파일이 바뀌는 순간 바로 확인한다 (ex/Realtime.kt).
+                party.qwer.iris.ex.Realtime.start(kakaoDb.dbDirPath) { dbObserver.pokeNow() }
 
                 val imageDeleter = ImageDeleter(IMAGE_DIR_PATH, TimeUnit.HOURS.toMillis(1))
                 imageDeleter.startDeletion()

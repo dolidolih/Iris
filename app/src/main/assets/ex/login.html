@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>Iris-EX 로그인</title>
+<script>
+try { var t = localStorage.getItem('iris-ex-theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+</script>
+<style>
+:root {
+  --bg: #f9f7f3; --surface: #ffffff; --muted: #fbfaf7; --border: #e7e3dc; --border-strong: #d3cdc3;
+  --text: #1a1815; --text-muted: #6b665e; --accent: #d63f0a; --accent-hover: #b93407; --on-accent: #ffffff; --bad: #c81e1e;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1c1b19; --surface: #262422; --muted: #2e2c29; --border: #45413c; --border-strong: #5a554e;
+    --text: #ebe7e0; --text-muted: #b3ada5; --accent: #ea5413; --accent-hover: #f26a2e; --on-accent: #1a1815; --bad: #f87171;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1c1b19; --surface: #262422; --muted: #2e2c29; --border: #45413c; --border-strong: #5a554e;
+  --text: #ebe7e0; --text-muted: #b3ada5; --accent: #ea5413; --accent-hover: #f26a2e; --on-accent: #1a1815; --bad: #f87171;
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: flex; align-items: flex-start; justify-content: center; padding: 12vh 16px 32px; background: var(--bg); color: var(--text);
+  font: 14px/1.5 "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+main { width: 100%; max-width: 380px; }
+h1 { margin: 0 0 14px; font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
+h1 b { color: var(--accent); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 18px; }
+label { display: block; font-weight: 600; margin-bottom: 5px; }
+input { width: 100%; height: 36px; padding: 0 10px; background: var(--surface); color: var(--text); border: 1px solid var(--border-strong); border-radius: 7px; font: inherit; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+button { width: 100%; height: 36px; margin-top: 10px; background: var(--accent); color: var(--on-accent); border: 1px solid var(--accent); border-radius: 7px; font: inherit; font-weight: 600; cursor: pointer; }
+button:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.err { min-height: 21px; margin: 6px 0 0; color: var(--bad); font-weight: 600; }
+.help { margin-top: 14px; color: var(--text-muted); font-size: 13px; }
+.help p { margin: 0 0 6px; }
+.help ul { margin: 0; padding-left: 18px; }
+.help li { margin-top: 4px; }
+code { display: inline-block; max-width: 100%; padding: 1px 5px; background: var(--muted); border: 1px solid var(--border); border-radius: 4px; color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; word-break: break-all; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Iris<b>-EX</b></h1>
+  <form class="card" id="f" autocomplete="off">
+    <label for="token">접속 토큰</label>
+    <input id="token" name="iris-token" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" required aria-describedby="err">
+    <p class="err" id="err" role="alert"></p>
+    <button type="submit">들어가기</button>
+  </form>
+  <div class="help">
+    <p>토큰은 아래 두 곳 중 하나에 있습니다.</p>
+    <ul>
+      <li>기기 안의 파일 <code>/data/local/tmp/Iris.work/token</code><br>
+        PC에서 확인: <code>adb shell su root cat /data/local/tmp/Iris.work/token</code></li>
+      <li>데몬을 실행할 때 지정한 환경 변수 <code>IRIS_TOKEN</code></li>
+    </ul>
+  </div>
+</main>
+<script>
+(function () {
+  'use strict';
+  var KEY = 'iris-ex-login-tried';
+  var input = document.getElementById('token'), err = document.getElementById('err');
+  // 방금 토큰을 내고도 다시 이 화면이 나왔다면 토큰이 틀린 것이다.
+  try {
+    if (sessionStorage.getItem(KEY)) { sessionStorage.removeItem(KEY); err.textContent = '토큰이 맞지 않습니다'; }
+  } catch (e) {}
+  // 틀린 토큰이 주소창에 남지 않게 지운다.
+  if (location.search && history.replaceState) history.replaceState(null, '', location.pathname);
+  input.focus();
+  document.getElementById('f').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var token = input.value.trim();
+    if (!token) { err.textContent = '토큰을 입력하세요'; return; }
+    try { sessionStorage.setItem(KEY, '1'); } catch (e) {}
+    location.href = '/dashboard?token=' + encodeURIComponent(token);
+  });
+})();
+</script>
+</body>
+</html>

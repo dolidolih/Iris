@@ -1,0 +1,185 @@
+package party.qwer.iris.ex
+
+import party.qwer.iris.WorkDirs
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.security.KeyFactory
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.PrivateKey
+import java.security.cert.Certificate
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
+import java.security.spec.PKCS8EncodedKeySpec
+import java.util.Base64
+
+/**
+ * IrisTls — HTTPS/WSS 설정.
+ *
+ * upstream Iris 는 평문 HTTP/WS 만 연다. 같은 기기 안(127.0.0.1)이나 docker 내부망이면
+ * 괜찮지만, 봇이 다른 서버에 있으면 토큰과 대화 내용이 그대로 지나간다.
+ *
+ * 켜는 법: `IRIS_TLS=on`.
+ *  - `IRIS_TLS_CERT` + `IRIS_TLS_KEY` (PEM 파일 경로)를 주면 그 인증서를 쓴다.
+ *    키는 PKCS#8(`-----BEGIN PRIVATE KEY-----`)이어야 한다.
+ *  - 주지 않으면 자체 서명 인증서를 한 번 만들어 `<work dir>/tls/` 에 owner-only 로 저장하고
+ *    계속 쓴다. `IRIS_TLS_NAMES`(쉼표 구분)로 인증서에 넣을 호스트 이름/IP 를 더한다.
+ *
+ * 자체 서명 인증서는 클라이언트가 CA 로 검증할 수 없으므로 SHA-256 지문을 고정(pin)해서
+ * 쓴다. 지문은 기동 로그와 `/ex/info` 에 나온다.
+ *
+ * TLS 를 켜면 평문 포트는 닫힌다. `IRIS_TLS_PLAIN_PORT` 를 줄 때만 그 포트에 평문도 연다.
+ */
+object IrisTls {
+    const val KEY_ALIAS = "iris"
+
+    val enabled: Boolean =
+        System.getenv("IRIS_TLS").orEmpty().trim().equals("on", ignoreCase = true)
+
+    /** TLS 와 함께 평문도 열 포트. null 이면 평문은 닫는다. */
+    val plainPort: Int? =
+        System.getenv("IRIS_TLS_PLAIN_PORT")?.trim()?.toIntOrNull()?.takeIf { it in 1..65535 }
+
+    class Material(
+        val keyStore: KeyStore,
+        val password: CharArray,
+        val fingerprintSha256: String,
+        val source: String,
+        val notAfterMs: Long
+    )
+
+    @Volatile
+    private var loaded: Material? = null
+
+    @Volatile
+    var lastError: String? = null
+        private set
+
+    /** 인증서를 준비한다. 실패하면 null — 호출자는 평문으로 폴백하지 말고 기동을 실패시킨다. */
+    @Synchronized
+    fun material(): Material? {
+        loaded?.let { return it }
+        if (!enabled) return null
+        val made = try {
+            fromEnvFiles() ?: fromWorkDir()
+        } catch (t: Throwable) {
+            lastError = "${t.javaClass.simpleName}: ${t.message}"
+            System.err.println("IrisTls: $lastError")
+            null
+        }
+        if (made != null) {
+            lastError = null
+            println("IrisTls: ready source=${made.source} sha256=${made.fingerprintSha256}")
+        }
+        loaded = made
+        return made
+    }
+
+    fun describe(): String = when {
+        !enabled -> "IrisTls{off}"
+        loaded != null -> "IrisTls{on source=${loaded!!.source}}"
+        else -> "IrisTls{on, not ready: ${lastError ?: "not loaded yet"}}"
+    }
+
+    private fun fromEnvFiles(): Material? {
+        val certPath = System.getenv("IRIS_TLS_CERT")?.trim()?.takeIf { it.isNotEmpty() }
+        val keyPath = System.getenv("IRIS_TLS_KEY")?.trim()?.takeIf { it.isNotEmpty() }
+        if (certPath == null && keyPath == null) return null
+        if (certPath == null || keyPath == null) {
+            throw IllegalStateException("IRIS_TLS_CERT and IRIS_TLS_KEY must be set together")
+        }
+        val chain = Pem.certificates(File(certPath).readText())
+        val key = Pem.privateKey(File(keyPath).readText())
+        return build(key, chain, "files")
+    }
+
+    private fun fromWorkDir(): Material {
+        val dir = WorkDirs.sub("tls")
+            ?: throw IllegalStateException("no private work dir for the self-signed certificate")
+        val certFile = File(dir, "cert.pem")
+        val keyFile = File(dir, "key.pem")
+        if (certFile.isFile && keyFile.isFile) {
+            val reused = runCatching {
+                build(Pem.privateKey(keyFile.readText()), Pem.certificates(certFile.readText()), "self-signed")
+            }.getOrNull()
+            // 만료가 30일 안으로 남았거나 읽지 못하면 새로 만든다.
+            if (reused != null && reused.notAfterMs - System.currentTimeMillis() > 30L * 24 * 3600 * 1000) {
+                return reused
+            }
+        }
+        val names = LinkedHashSet<String>()
+        names += "localhost"
+        names += "127.0.0.1"
+        System.getenv("IRIS_TLS_NAMES")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }
+            ?.let { names += it }
+        val made = SelfSignedCert.generate("iris-ex", names.toList())
+        writeOwnerOnly(certFile, Pem.encode("CERTIFICATE", made.certificateDer))
+        writeOwnerOnly(keyFile, Pem.encode("PRIVATE KEY", made.keyPair.private.encoded))
+        println("IrisTls: generated a self-signed certificate at ${certFile.absolutePath}")
+        val cert = CertificateFactory.getInstance("X.509")
+            .generateCertificate(ByteArrayInputStream(made.certificateDer))
+        return build(made.keyPair.private, listOf(cert), "self-signed")
+    }
+
+    private fun build(key: PrivateKey, chain: List<Certificate>, source: String): Material {
+        if (chain.isEmpty()) throw IllegalStateException("no certificate found in PEM")
+        val password = CharArray(0)
+        val store = KeyStore.getInstance(KeyStore.getDefaultType())
+        store.load(null, null)
+        store.setKeyEntry(KEY_ALIAS, key, password, chain.toTypedArray())
+        val leaf = chain[0]
+        val notAfter = (leaf as? X509Certificate)?.notAfter?.time ?: Long.MAX_VALUE
+        return Material(store, password, fingerprint(leaf.encoded), source, notAfter)
+    }
+
+    /** `AB:CD:…` 형태의 SHA-256 지문 (openssl x509 -fingerprint -sha256 과 같은 표기). */
+    fun fingerprint(der: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(der).joinToString(":") { "%02X".format(it) }
+
+    private fun writeOwnerOnly(file: File, text: String) {
+        val tmp = File(file.parentFile, file.name + ".tmp")
+        tmp.writeText(text)
+        tmp.setReadable(false, false)
+        tmp.setWritable(false, false)
+        tmp.setReadable(true, true)
+        tmp.setWritable(true, true)
+        if (!tmp.renameTo(file)) throw IllegalStateException("cannot write ${file.absolutePath}")
+    }
+}
+
+/** PEM 읽기/쓰기 — android 의존성 없음. */
+object Pem {
+    private val BLOCK = Regex("-----BEGIN ([A-Z0-9 ]+)-----([A-Za-z0-9+/=\\s]+)-----END \\1-----")
+
+    fun blocks(text: String): List<Pair<String, ByteArray>> =
+        BLOCK.findAll(text).map { m ->
+            m.groupValues[1] to Base64.getMimeDecoder().decode(m.groupValues[2])
+        }.toList()
+
+    fun certificates(text: String): List<Certificate> {
+        val factory = CertificateFactory.getInstance("X.509")
+        return blocks(text).filter { it.first == "CERTIFICATE" }
+            .map { factory.generateCertificate(ByteArrayInputStream(it.second)) }
+    }
+
+    fun privateKey(text: String): PrivateKey {
+        val block = blocks(text).firstOrNull { it.first.endsWith("PRIVATE KEY") }
+            ?: throw IllegalStateException("no private key found in PEM")
+        if (block.first != "PRIVATE KEY") {
+            throw IllegalStateException(
+                "unsupported key format '${block.first}' — convert to PKCS#8: " +
+                    "openssl pkcs8 -topk8 -nocrypt -in key.pem -out key.pk8.pem"
+            )
+        }
+        val spec = PKCS8EncodedKeySpec(block.second)
+        for (algorithm in listOf("EC", "RSA")) {
+            runCatching { return KeyFactory.getInstance(algorithm).generatePrivate(spec) }
+        }
+        throw IllegalStateException("private key is neither EC nor RSA (PKCS#8)")
+    }
+
+    fun encode(label: String, der: ByteArray): String {
+        val body = Base64.getMimeEncoder(64, "\n".toByteArray()).encodeToString(der)
+        return "-----BEGIN $label-----\n$body\n-----END $label-----\n"
+    }
+}

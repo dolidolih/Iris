@@ -1,0 +1,34 @@
+name: upstream-sync
+
+# dolidolih/Iris 의 새 커밋을 매일 확인해 합치는 PR 을 엽니다.
+# 충돌이 나면 PR 대신 이슈를 열어 알립니다. 자세한 규칙: docs/UPSTREAM.md
+on:
+  schedule:
+    - cron: '17 21 * * *' # 매일 06:17 KST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # sync 브랜치 push
+      pull-requests: write
+      issues: write
+      actions: write # 동기화 브랜치에 build 실행
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Merge upstream
+        id: merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/upstream-sync.sh

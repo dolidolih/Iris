@@ -1,0 +1,65 @@
+# upstream 따라가기
+
+Iris-EX 는 [dolidolih/Iris](https://github.com/dolidolih/Iris) 의 fork 입니다. 카카오톡이 바뀔 때마다 upstream 이
+고치는 것(DB 구조, 암호화, 답장 방식)을 빨리 받아야 하므로, **합치기 쉬운 상태를 유지하는 것**이 이 저장소의
+첫 번째 규칙입니다.
+
+## 규칙
+
+1. **새 코드는 `ex/` 에만 둡니다.** `app/src/main/java/party/qwer/iris/ex/`, `app/src/main/assets/ex/`,
+   `app/src/test/java/party/qwer/iris/ex/`. upstream 에 없는 폴더라 충돌이 나지 않습니다.
+2. **upstream 파일은 "연결 지점"만 고칩니다.** 한 줄짜리 호출을 넣고 `// [EX]` 주석을 붙입니다.
+   로직을 upstream 파일 안에 쓰지 않습니다. 아래 표에 없는 upstream 파일 수정은 PR 에서 거절합니다.
+3. **upstream 파일의 형식을 바꾸지 않습니다.** 들여쓰기 정리, import 정렬, 이름 변경 금지.
+4. **upstream 에도 좋은 수정은 upstream 에 먼저 PR 로 보냅니다.** 받아들여지면 다음 동기화 때 우리 쪽
+   수정이 사라집니다.
+5. **README 는 우리 것을 유지합니다.** `.gitattributes` 의 `README.md merge=ours` 로 합칠 때 우리 쪽을
+   남기고, upstream README 는 `docs/upstream/README.md` 에 사본으로 따라갑니다. 사본의 diff 를 보고
+   `docs/API.md` 를 고칩니다.
+6. **합칠 때는 merge 를 씁니다.** rebase·squash 로 upstream 이력을 다시 쓰지 않습니다.
+
+## 연결 지점
+
+upstream 파일에서 고친 곳 전부입니다. 충돌이 나면 이 표대로 다시 붙이면 됩니다.
+
+| 파일 | 위치 | 넣은 것 |
+|---|---|---|
+| `Main.kt` | `dbObserver.startPolling()` 다음 | `ex.Realtime.start(kakaoDb.dbDirPath) { dbObserver.pokeNow() }` |
+| `DBObserver.kt` | 폴링 태스크의 `val desired = …` | 값을 `ex.Realtime.effectiveDelay(…)` 로 감쌈 |
+| `DBObserver.kt` | `startPolling()` 위 | `poker`(`ex.Coalescer`) 필드와 `pokeNow()` |
+| `IrisServer.kt` | `embeddedServer(Netty, …)` | `host`/`port` 인자 대신 `configure = { ex.ExServer.configureEngine(this, port) }`, 블록 첫 줄에 `ex.ExServer.install(this)` |
+| `IrisServer.kt` | `routing {` 첫 줄 | `ex.ExServer.routes(this)` |
+| `IrisServer.kt` | `/dashboard` 의 `get` | `ex.ExServer.dashboardHtml()` 을 응답, upstream 화면은 `get("classic")` 으로 |
+| `IrisServer.kt` | `queryOne()` | `ex.QueryGuard.check(sql)` |
+
+확인: `git diff upstream/main -- app/src/main/java/party/qwer/iris ':!app/src/main/java/party/qwer/iris/ex'`
+의 결과가 위 표와 같아야 합니다.
+
+그 밖에 upstream 과 다른 파일: `README.md`(우리 것), `.gitattributes`, `.github/`, `scripts/`, `docs/`.
+
+## 자동 동기화
+
+`.github/workflows/upstream-sync.yml` 이 매일 06:17(KST)에 `scripts/upstream-sync.sh` 를 실행합니다.
+
+- 새 커밋이 없으면 아무것도 하지 않습니다.
+- 깨끗하게 합쳐지면 `sync/upstream-<커밋>` 브랜치를 올리고 PR 을 엽니다. `docs/upstream/README.md` 도
+  같이 갱신합니다. 이어서 그 브랜치에 `build` 워크플로를 실행합니다.
+- 충돌이 나면 충돌 파일 목록을 적은 이슈를 엽니다.
+
+PR 은 사람이 확인하고 merge 합니다(자동 merge 하지 않습니다). 확인할 것:
+
+1. `build` 통과 (단위 테스트 + APK 빌드).
+2. 위 연결 지점이 그대로인지.
+3. upstream 이 새 엔드포인트·환경변수를 넣었으면 `docs/API.md`·README 에 반영.
+4. upstream 이 서버 구성(`embeddedServer` 주변)이나 폴링 구조를 바꿨으면 실제 기기에서 확인.
+
+직접 해 볼 때:
+
+```bash
+scripts/upstream-sync.sh --local    # PR/이슈 없이 합치기만 시도
+```
+
+## 버전
+
+Iris-EX 버전은 `ex/ExServer.kt` 의 `ExVersion.VERSION` 입니다. 태그는 `ex-v0.1.0` 처럼 `ex-v` 로 시작해
+upstream 태그(`v0.36`)와 섞이지 않게 합니다. 릴리스 노트에 기준 upstream 커밋을 적습니다.
