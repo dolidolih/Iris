@@ -48,11 +48,13 @@ object ExServer {
             ?: throw IllegalStateException("IRIS_TLS=on but no certificate is available: ${deps.tls.lastError}")
         // ALPN(HTTP/2) 협상은 Android 의 TLS 구현마다 동작이 달라서 끈다. HTTP/1.1 + WebSocket 이면 충분하다.
         config.enableHttp2 = false
+        // 키 저장소와 개인 키는 같은 (빈) 비밀번호를 쓴다 — TlsSetup.build 참고.
+        val password = { tls.password }
         config.sslConnector(
             keyStore = tls.keyStore,
             keyAlias = IrisTls.KEY_ALIAS,
-            keyStorePassword = { tls.password },
-            privateKeyPassword = { tls.password }
+            keyStorePassword = password,
+            privateKeyPassword = password
         ) {
             host = bindHost
             this.port = port
@@ -139,6 +141,7 @@ object ExServer {
 
     fun info(deps: ExDeps = ExDeps.default): ExInfoResponse {
         val tls = if (deps.tls.enabled) deps.tls.material() else null
+        val realtime = deps.realtime
         return ExInfoResponse(
             name = ExVersion.NAME,
             version = ExVersion.VERSION,
@@ -151,14 +154,14 @@ object ExServer {
                 plain_port = deps.tls.plainPort
             ),
             realtime = ExRealtimeInfo(
-                mode = Realtime.mode(),
-                active = Realtime.active,
-                effective_poll_ms = Realtime.effectiveDelay(deps.pollingRateMs().takeIf { it > 0 } ?: 1000L),
-                watched_dir = Realtime.watchedDir,
-                events = Realtime.events.get(),
-                pokes = Realtime.pokes.get(),
-                last_event_at_ms = Realtime.lastEventAtMs.takeIf { it > 0 },
-                error = Realtime.lastError
+                mode = realtime.mode(),
+                active = realtime.active,
+                effective_poll_ms = realtime.effectiveDelay(deps.pollingRateMs().takeIf { it > 0 } ?: 1000L),
+                watched_dir = realtime.watchedDir,
+                events = realtime.events.get(),
+                pokes = realtime.pokes.get(),
+                last_event_at_ms = realtime.lastEventAtMs.takeIf { it > 0 },
+                error = realtime.lastError
             ),
             query_write_enabled = QueryGuard.writeAllowed,
             bot_id = deps.botId().toString()
@@ -182,7 +185,9 @@ class ExDeps(
     val asset: (String) -> String,
     /** 설정된 DB 폴링 간격(ms) */
     val pollingRateMs: () -> Long,
-    val botId: () -> Long
+    val botId: () -> Long,
+    /** 파일 감시 상태 — `/ex/info` 가 보여 준다. */
+    val realtime: RealtimeWatch = Realtime
 ) {
     companion object {
         val default: ExDeps by lazy {

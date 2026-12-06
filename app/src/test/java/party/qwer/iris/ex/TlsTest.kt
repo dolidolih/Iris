@@ -75,4 +75,16 @@ class TlsTest {
             IrisTls.fingerprint(ByteArray(0))
         )
     }
+
+    @Test
+    fun namesThatOnlyLookLikeAddressesBecomeDnsNames() {
+        // ':' 이 있으면 IPv6 로 읽어 보지만, 주소가 아니면 이름으로 넣는다 (DNS 조회는 하지 않는다).
+        val made = SelfSignedCert.generate("names", listOf("not:an:address", "::1", "10.0.0.7", "iris.example.com"))
+        val sans = parse(made.certificateDer).subjectAlternativeNames.map { it[0] as Int to it[1] as String }
+
+        assertEquals(
+            listOf(2 to "not:an:address", 7 to "0:0:0:0:0:0:0:1", 7 to "10.0.0.7", 2 to "iris.example.com"),
+            sans
+        )
+    }
 }

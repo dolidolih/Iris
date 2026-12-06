@@ -55,7 +55,7 @@ object SelfSignedCert {
 
         val extensions = seq(
             // basicConstraints: critical, CA:FALSE (빈 SEQUENCE)
-            seq(oid(OID_BASIC_CONSTRAINTS), bool(true), octet(seq())),
+            seq(oid(OID_BASIC_CONSTRAINTS), BOOLEAN_TRUE, octet(seq())),
             seq(oid(OID_SUBJECT_ALT_NAME), octet(seq(*names.distinct().map(::generalName).toTypedArray())))
         )
 
@@ -105,7 +105,7 @@ object SelfSignedCert {
     private fun set(vararg parts: ByteArray) = tlv(0x31, concat(parts))
     private fun tagged(tag: Int, content: ByteArray) = tlv(tag, content)
     private fun integer(value: BigInteger) = tlv(0x02, value.toByteArray())
-    private fun bool(value: Boolean) = tlv(0x01, byteArrayOf(if (value) 0xFF.toByte() else 0))
+    private val BOOLEAN_TRUE = tlv(0x01, byteArrayOf(0xFF.toByte()))
     private fun octet(content: ByteArray) = tlv(0x04, content)
     private fun utf8(value: String) = tlv(0x0C, value.toByteArray(Charsets.UTF_8))
     private fun bitString(content: ByteArray) = tlv(0x03, byteArrayOf(0) + content)
@@ -122,7 +122,7 @@ object SelfSignedCert {
                 stack.add((v and 0x7f) or 0x80)
                 v = v shr 7
             }
-            for (j in stack.indices.reversed()) out.write(stack[j])
+            stack.reversed().forEach { out.write(it) }
         }
         return tlv(0x06, out.toByteArray())
     }

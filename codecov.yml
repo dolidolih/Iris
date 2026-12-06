@@ -6,22 +6,21 @@
 #  - 대부분 실제 기기(카카오톡 DB, Android hidden API, root)가 있어야 돌아서 JVM 단위 테스트로 잴 수 없습니다.
 # 그래서 배지와 README 에는 "coverage (ex/)" 라고 적습니다. 저장소 전체 커버리지가 아닙니다.
 #
-# 수치가 두 가지입니다 (2026-12 첫 측정):
-#  - JaCoCo 줄 커버리지 93.9% — 한 번이라도 실행된 줄. CI 가 90% 하한을 강제합니다
-#    (gradle/ex-coverage.gradle.kts 의 exMinimumLineCoverage).
-#  - Codecov 수치 89.1% — 분기 중 일부만 실행된 줄(partial)을 빠진 것으로 세어 더 낮습니다. 배지가 보여 주는 값입니다.
-# 아래 target 은 Codecov 수치 기준이고, 실제로 넘긴 값보다 낮게 잡았습니다. 수치가 오르면 같이 올립니다.
+# 수치가 두 가지이고 둘 다 100% 입니다 (2026-12):
+#  - JaCoCo — 줄 100%, 분기 100%. CI 가 이 둘을 하한으로 강제합니다
+#    (gradle/ex-coverage.gradle.kts 의 exMinimumLineCoverage · exMinimumBranchCoverage).
+#  - Codecov 수치 — 분기 중 일부만 실행된 줄(partial)을 빠진 것으로 셉니다. 배지가 보여 주는 값입니다.
+# 제외 주석이나 ignore 설정으로 맞춘 수치가 아닙니다. Android 에 닿는 코드(ex/InotifyWatcher)는 android.jar 스텁
+# 위에서 실행되므로 "우리 쪽 연결이 맞다"까지만 뜻하고, inotify 의 실제 동작은 기기에서 확인합니다 (docs/ROADMAP.md).
 coverage:
   status:
     project:
       default:
-        target: 87%
-        threshold: 1%
+        target: 100%
     patch:
       default:
-        # 새로 바뀐 ex/ 줄은 70% 이상 테스트
-        target: 70%
-        threshold: 5%
+        # 새로 바뀐 ex/ 줄도 전부 테스트
+        target: 100%
 comment:
   layout: "diff, files"
   require_changes: true

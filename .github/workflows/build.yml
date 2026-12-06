@@ -33,7 +33,7 @@ jobs:
         run: |
           ./gradlew :app:exCoverageReport --no-daemon
           python3 scripts/ex-coverage-summary.py app/build/reports/ex-coverage/ex-coverage.xml | tee -a "$GITHUB_STEP_SUMMARY"
-      # 줄 커버리지가 하한(gradle/ex-coverage.gradle.kts 의 exMinimumLineCoverage) 아래면 실패합니다.
+      # 줄·분기 커버리지가 하한(gradle/ex-coverage.gradle.kts, 둘 다 100%) 아래면 실패합니다.
       - name: Coverage floor (ex/)
         run: ./gradlew :app:exCoverageVerify --no-daemon
       - name: Upload coverage report

@@ -100,7 +100,7 @@ app/src/main/java/party/qwer/iris/
     │                        ExDeps(환경변수·자산·설정을 밖에서 받는 이음매 — 단위 테스트용)
     ├── IrisAuth.kt          토큰 인증 (TokenAuth: 토큰 출처 결정·비교)
     ├── QueryGuard.kt        /query 읽기 전용 판정
-    ├── Realtime.kt          inotify 감시, RealtimePolicy(간격·모드 판단), Coalescer
+    ├── Realtime.kt          RealtimeWatch(감시 상태), InotifyWatcher(FileObserver), RealtimePolicy(간격·모드 판단), Coalescer
     ├── IrisTls.kt           인증서 읽기·보관 (TlsSetup), PEM
     └── SelfSignedCert.kt    자체 서명 인증서 생성 (DER 직접 작성)
 
