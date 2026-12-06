@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>Iris-EX banner</title>
+<link rel="stylesheet" href="brand.css">
+<style>html,body{width:1280px;height:640px}.card{width:1280px;height:640px}
+.slip{background:var(--ink);color:#e9e4dc;width:500px;flex-shrink:0;padding:0 0 12px}
+.slip-top{display:flex;padding:16px 26px;border-bottom:1px solid #2e2b27;font-family:"JetBrains Mono","Pretendard",monospace;font-size:15px;letter-spacing:2px;color:#8a837a}
+.slip-row{display:flex;align-items:baseline;padding:14px 26px;border-bottom:1px solid #2e2b27;font-size:21px}
+.slip-row:last-child{border-bottom:0}
+.slip-row .k{width:104px;flex-shrink:0;font-family:"JetBrains Mono","Pretendard",monospace;font-size:17px;color:#9c958b}
+.slip-row .a{width:136px;flex-shrink:0;color:#8a837a;font-weight:500}
+.slip-row .ar{width:34px;flex-shrink:0;color:var(--accent);font-weight:700}
+.slip-row .b{font-weight:700;white-space:nowrap}
+</style>
+</head><body>
+<!-- 1280×640 · README 배너 겸 GitHub Social preview -->
+<div class="card">
+  <div class="bar"></div>
+  <div class="body">
+    <div class="row">
+      <div class="kicker">DELIVERY JUNIOR · OPEN SOURCE</div>
+      <div class="tag"><span class="dot"></span><span>dolidolih/Iris fork · 매일 upstream 병합</span></div>
+    </div>
+    <div class="row" style="align-items:center;gap:40px">
+      <div style="display:flex;flex-direction:column">
+        <div class="title" style="font-size:112px">Iris-EX</div>
+        <div class="accent-line" style="margin:26px 0 24px"></div>
+        <div class="lead" style="font-size:38px">운영에 쓸 수 있게 다듬은<br>카카오톡 봇 데몬</div>
+        <div class="sub" style="font-size:24px;margin-top:12px">upstream 의 API 와 이벤트 형식은 그대로.</div>
+      </div>
+      <div class="slip">
+        <div class="slip-top"><span style="width:104px"></span><span style="width:170px">UPSTREAM</span><span style="color:#e9e4dc">IRIS-EX</span></div>
+        <div class="slip-row"><span class="k">감지</span><span class="a">100ms 폴링</span><span class="ar">→</span><span class="b">inotify 실시간</span></div>
+        <div class="slip-row"><span class="k">인증</span><span class="a">없음</span><span class="ar">→</span><span class="b">토큰 인증</span></div>
+        <div class="slip-row"><span class="k">/query</span><span class="a">임의 SQL</span><span class="ar">→</span><span class="b">기본 읽기 전용</span></div>
+        <div class="slip-row"><span class="k">전송</span><span class="a">평문 HTTP</span><span class="ar">→</span><span class="b">HTTPS · WSS</span></div>
+        <div class="slip-row"><span class="k">빌드</span><span class="a">수동 릴리스</span><span class="ar">→</span><span class="b">테스트 · CodeQL</span></div>
+      </div>
+    </div>
+    <div class="foot">
+      <div class="foot-left"><svg class="mark" width="40" height="40" viewBox="0 0 28 28" fill="none"><rect width="28" height="28" fill="#1a1815"/><path d="M7 20V8h6.5a6 6 0 0 1 0 12H7Z" stroke="#f6f3ee" stroke-width="2.2"/><circle cx="21" cy="20" r="2.4" fill="#e8500f"/></svg><span>딜리버리 막내 오픈소스</span></div>
+      <div class="foot-right">github.com/delivery-junior/Iris-EX</div>
+    </div>
+  </div>
+</div>
+</body></html>
