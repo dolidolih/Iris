@@ -35,7 +35,8 @@ import java.io.File
  * 다른 테스트는 [ExDeps] 에 가짜 환경변수·임시 폴더를 넣는다. 여기서는 [ExDeps.default] 가
  * 프로세스 환경변수, 작업 폴더([WorkDirs]), 클래스패스의 `assets/`, [Configurable] 에 제대로 닿는지를 본다.
  * Gradle 은 단위 테스트에 `IRIS_WORK_DIR`·`IRIS_CONFIG_PATH` 를 빌드 폴더로 주고 `assets/` 를 클래스패스에
- * 올린다 (gradle/ex-coverage.gradle.kts). 그 밖의 `IRIS_*` 환경변수는 있는 그대로 따라가도록 기대값을 계산한다.
+ * 올리고, 셸에서 물려받은 다른 `IRIS_*` 는 지운다 (gradle/ex-coverage.gradle.kts). Gradle 밖(IDE 등)에서 돌려도
+ * 틀린 결과가 나오지 않도록 기대값은 실제 환경변수에서 계산한다.
  */
 class DefaultWiringTest {
     private val env: (String) -> String? = System::getenv

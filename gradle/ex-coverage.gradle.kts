@@ -47,6 +47,9 @@ dependencies {
 
 tasks.withType<Test>().configureEach {
     dependsOn(exTestAssets)
+    // 테스트를 돌리는 사람의 셸에 있는 IRIS_* (토큰, 토큰 파일 위치 등)를 물려받지 않습니다 —
+    // 결과가 환경에 따라 달라지지 않고, 빌드 폴더 밖의 파일을 건드리지 않게.
+    environment.keys.filter { it.startsWith("IRIS_") }.forEach { environment.remove(it) }
     val exTestDir = layout.buildDirectory.dir("tmp/ex-test").get().asFile
     environment("IRIS_WORK_DIR", File(exTestDir, "work").path)
     environment("IRIS_CONFIG_PATH", File(exTestDir, "config.json").path)
