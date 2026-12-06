@@ -1,12 +1,20 @@
-# Iris-EX
+<p align="center">
+  <img src="https://raw.githubusercontent.com/delivery-junior/Iris-EX/main/.github/assets/og-iris-ex.png" alt="Iris-EX — 운영에 쓸 수 있게 다듬은 카카오톡 봇 데몬" width="100%">
+</p>
 
-[![build](https://github.com/delivery-junior/Iris-EX/actions/workflows/build.yml/badge.svg)](https://github.com/delivery-junior/Iris-EX/actions/workflows/build.yml)
-[![CodeQL](https://github.com/delivery-junior/Iris-EX/actions/workflows/codeql.yml/badge.svg)](https://github.com/delivery-junior/Iris-EX/actions/workflows/codeql.yml)
-[![coverage (ex/)](https://codecov.io/gh/delivery-junior/Iris-EX/graph/badge.svg)](https://codecov.io/gh/delivery-junior/Iris-EX)
-[![Codacy Badge](https://app.codacy.com/project/badge/Grade/e413d1b5c78e4f30b2e18c7f2417eb3c)](https://app.codacy.com/gh/delivery-junior/Iris-EX/dashboard)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/delivery-junior/Iris-EX/badge)](https://scorecard.dev/viewer/?uri=github.com/delivery-junior/Iris-EX)
-[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17563/badge)](https://www.bestpractices.dev/projects/17563)
-[![license: MIT](https://img.shields.io/badge/license-MIT-blue)](./LICENSE-MIT)
+<h1 align="center">Iris-EX</h1>
+
+<p align="center"><strong>운영에 쓸 수 있게 다듬은 카카오톡 봇 데몬</strong> — upstream Iris 의 API 는 그대로, 실시간 감지·인증·TLS·새 대시보드를 더해</p>
+
+<p align="center">
+  <a href="https://github.com/delivery-junior/Iris-EX/actions/workflows/build.yml"><img src="https://github.com/delivery-junior/Iris-EX/actions/workflows/build.yml/badge.svg" alt="build"></a>
+  <a href="https://github.com/delivery-junior/Iris-EX/actions/workflows/codeql.yml"><img src="https://github.com/delivery-junior/Iris-EX/actions/workflows/codeql.yml/badge.svg" alt="CodeQL"></a>
+  <a href="https://codecov.io/gh/delivery-junior/Iris-EX"><img src="https://codecov.io/gh/delivery-junior/Iris-EX/graph/badge.svg" alt="coverage (ex/)" title="coverage (ex/) — Iris-EX 가 더한 코드만 잰 수치"></a>
+  <a href="https://app.codacy.com/gh/delivery-junior/Iris-EX/dashboard"><img src="https://app.codacy.com/project/badge/Grade/e413d1b5c78e4f30b2e18c7f2417eb3c" alt="Codacy Badge"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/delivery-junior/Iris-EX"><img src="https://api.scorecard.dev/projects/github.com/delivery-junior/Iris-EX/badge" alt="OpenSSF Scorecard"></a>
+  <a href="https://www.bestpractices.dev/projects/17563"><img src="https://www.bestpractices.dev/projects/17563/badge" alt="OpenSSF Best Practices"></a>
+  <a href="./LICENSE-MIT"><img src="https://img.shields.io/badge/license-MIT-blue" alt="license: MIT"></a>
+</p>
 
 카카오톡 안드로이드 앱의 DB 를 읽어 봇을 만들 수 있게 해 주는 데몬 [Iris](https://github.com/dolidolih/Iris) 를,
 **운영 서비스에 올릴 수 있게** 다듬은 fork 입니다. upstream 의 API 와 이벤트 형식은 그대로 두고

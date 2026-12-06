@@ -1,0 +1,90 @@
+/* 딜리버리 막내 브랜드 이미지 공통 스타일 — jr.delivery 공유 이미지(OG)와 같은 짜임
+   종이 바탕 · 위쪽 굵은 먹색 줄 · 각진 모서리 · 주황 포인트 · Pretendard / JetBrains Mono
+   글꼴: fonts/ 에 파일이 있으면 그걸 쓰고, 없으면 CDN(jsDelivr)에서 받는다. */
+@font-face {
+  font-family: "Pretendard";
+  font-weight: 700;
+  src: url("fonts/Pretendard-Bold.otf"),
+    url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/public/static/Pretendard-Bold.otf");
+}
+@font-face {
+  font-family: "Pretendard";
+  font-weight: 500;
+  src: url("fonts/Pretendard-Medium.otf"),
+    url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/public/static/Pretendard-Medium.otf");
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 500;
+  src: url("fonts/JetBrainsMono-Medium.woff"),
+    url("https://cdn.jsdelivr.net/gh/JetBrains/JetBrainsMono@v2.304/fonts/webfonts/JetBrainsMono-Medium.woff2");
+}
+
+:root {
+  --paper: #f6f3ee;
+  --ink: #1a1815;
+  --accent: #e8500f;
+  --muted: #6b655d;
+  --rule: #d9d3c8;
+  --grid: rgba(26, 24, 21, 0.045);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: var(--paper); }
+body {
+  font-family: "Pretendard", sans-serif;
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  word-break: keep-all;
+}
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background-color: var(--paper);
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 40px 40px;
+  background-position: -1px -1px;
+}
+.bar { height: 14px; background: var(--ink); flex-shrink: 0; }
+.body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 56px 80px 48px;
+}
+.row { display: flex; align-items: center; justify-content: space-between; }
+.kicker { font-family: "JetBrains Mono", "Pretendard", monospace; font-size: 22px; letter-spacing: 4px; color: var(--muted); }
+.mono { font-family: "JetBrains Mono", "Pretendard", monospace; }
+.tag { display: flex; align-items: center; gap: 12px; font-size: 24px; font-weight: 500; color: var(--muted); }
+.dot { width: 12px; height: 12px; background: var(--accent); flex-shrink: 0; }
+.mark { display: block; flex-shrink: 0; }
+.title { font-weight: 700; letter-spacing: -3px; line-height: 1.05; }
+.lead { font-weight: 700; letter-spacing: -1px; line-height: 1.25; }
+.sub { font-weight: 500; color: var(--muted); line-height: 1.45; }
+.accent-line { width: 72px; height: 6px; background: var(--accent); }
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 2px solid var(--rule);
+  padding-top: 24px;
+}
+.foot-left { display: flex; align-items: center; gap: 16px; font-size: 26px; font-weight: 700; }
+.foot-right { font-family: "JetBrains Mono", "Pretendard", monospace; font-size: 22px; letter-spacing: 2px; color: var(--muted); }
+.code {
+  background: var(--ink);
+  color: #e9e4dc;
+  font-family: "JetBrains Mono", "Pretendard", monospace;
+  font-size: 19px;
+  line-height: 1.6;
+  padding: 26px 30px;
+  white-space: pre;
+}
+.code .k { color: #9c958b; }
+.code .d { color: var(--accent); }
+.code .s { color: #d9c7a3; }
+.code .c { color: #8a837a; }
