@@ -46,6 +46,8 @@ upstream 에서 관리하고 대부분 실제 기기가 있어야 돌아서 넣�
 | 바인드 주소 | `0.0.0.0` 고정 | `IRIS_BIND_HOST` 로 지정 |
 | 보낸 결과 | `/reply` 는 큐에 넣었다는 것만 답함. 전송 실패·서비스 거절은 stderr 에만 남음 | 요청마다 `ex_request_id`. DB 에 봇 자신의 행이 생겼는지로 `delivered`/`timeout`/`failed` 를 확인(`GET /ex/reply/{id}`), 경로별 상태를 `/ex/info` 와 `/healthz?deep=1` 로 |
 | 대시보드 | 설정 폼 | 상태·최근 메시지·설정·테스트 전송·로그·제어를 한 화면에 (외부 리소스 없음, 라이트/다크) |
+| 답장 referer·recipient_id | 기동할 때 한 번 읽고 계속 씀 | 설정 파일이 바뀌거나 카카오톡이 다시 뜨면 다시 읽음 |
+| 로그 | 메모리 200줄, 기동 스크립트는 `/dev/null` | 크기 제한·회전 파일 + `/ex/logs`, 본문·referer 는 기본으로 가림 |
 | 빌드 | 수동 릴리스 | PR·push 마다 테스트 + APK 빌드 + CodeQL, 태그로 릴리스 |
 
 이벤트 형식(`{msg, room, sender, json}`)과 기존 엔드포인트는 바꾸지 않았습니다. 기존 클라이언트는
@@ -112,6 +114,11 @@ redroid 설치, 카카오톡 설치, 봇 프로젝트 생성까지 한 번에 �
 | `IRIS_TLS_CERT`, `IRIS_TLS_KEY` | (없음) | PEM 인증서·키(PKCS#8) 경로. 없으면 자체 서명 인증서 생성 |
 | `IRIS_TLS_NAMES` | (없음) | 자체 서명 인증서에 넣을 호스트 이름/IP (쉼표 구분) |
 | `IRIS_TLS_PLAIN_PORT` | (없음) | TLS 와 함께 평문도 열 포트 |
+| `IRIS_EX_LOG` | `on` | `off` 면 로그 파일(`<작업 폴더>/logs/iris.log`)을 쓰지 않음 ([로그](docs/API.md#로그)) |
+| `IRIS_EX_LOG_BODIES` | `off` | `on` 이면 로그에 메시지 본문을 남김 |
+| `IRIS_EX_LOG_MAX_BYTES`, `IRIS_EX_LOG_FILES` | `1048576`, `3` | 로그 파일 회전 크기와 남길 파일 수 |
+| `IRIS_EX_STDOUT_MAX_BYTES` | `8388608` | 한 번 실행에 stdout(`iris.out`)으로 넘기는 상한. `0` 은 무제한 |
+| `IRIS_EX_KAKAO_POLL_MS` | `30000` | 카카오톡 상태(버전·프로세스·referer 파일) 확인 간격. `off` 면 기동 때 한 번 |
 
 upstream 의 환경변수(`IRIS_CONFIG_PATH`, `IRIS_WORK_DIR`, `KAKAOTALK_APP_UID`, `KAKAOTALK_ACCOUNT_DIR` 등)도 그대로 씁니다.
 

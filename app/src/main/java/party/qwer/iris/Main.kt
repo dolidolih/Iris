@@ -16,6 +16,7 @@ class Main {
         fun main(args: Array<String>) {
             try {
                 // 데몬 stdout/stderr 전체를 로그 버퍼에 담아 /process-status 로 노출한다.
+                party.qwer.iris.ex.ExLog.start() // [EX] 로그 파일(크기 제한·회전), 본문·referer 가리기 (ex/ExLog.kt)
                 RuntimeLog.captureStdout("Iris")
 
                 // 실행 인자(args[0])로 서버 포트를 지정할 수 있다. 기동 스크립트가 포트를
@@ -38,6 +39,7 @@ class Main {
                 println("Message sender thread started")
 
                 val kakaoDb = KakaoDB()
+                party.qwer.iris.ex.ExDiagnostics.start({ KakaoDB.resolveBotUserId { sql -> kakaoDb.connection.rawQuery(sql, null) } }) // [EX] referer·recipient_id 다시 읽기, 카카오톡 상태 기록
 
                 val server = IrisServer(kakaoDb)
                 // ISSUE-15: poller → WS 브로드캐스트는 non-blocking — ObserverHelper 가

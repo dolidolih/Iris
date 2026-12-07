@@ -8,6 +8,9 @@ Iris-EX 가 여는 HTTP·WebSocket 인터페이스 전체입니다. `[EX]` 표�
   또는 `?token=<토큰>`. 없거나 틀리면 `401 {"status":false,"message":"unauthorized"}`.
 - 요청 본문은 `Content-Type: application/json`.
 - **ID 는 64비트 정수**입니다. JavaScript 에서는 `Number` 로 읽으면 값이 바뀌므로 문자열로 다루세요.
+- 모든 응답에 `X-Request-Id` 헤더가 붙습니다 `[EX]`. 요청에 `X-Request-Id`(영문·숫자·`._-`, 64자까지)를 넣으면
+  그 값을 그대로 쓰고, 아니면 새로 만듭니다. 그 요청을 처리하는 동안 찍힌 로그 줄에 같은 ID 가 붙습니다
+  ([`/ex/logs`](#get-exlogs-ex) 의 `request_id`).
 - 처리 중 예외는 `500 {"status":false,"message":"…"}` 로 나옵니다. 조회 계열은 대부분 200 과 함께
   `error` 필드로 알려 줍니다.
 
@@ -22,7 +25,7 @@ Iris-EX 가 여는 HTTP·WebSocket 인터페이스 전체입니다. `[EX]` 표�
 | DB | [`POST /query`](#post-query), [`POST /decrypt`](#post-decrypt), [`DELETE /chat/logs`](#delete-chatlogs) |
 | 계정 | [`GET /aot`](#get-aot) |
 | 설정 | [`GET /config`](#get-config), [`POST /config/{name}`](#post-configname) |
-| 상태·제어 | [`GET /healthz`](#get-healthz-ex), [`GET /ex/info`](#get-exinfo-ex), [`GET /process-status`](#get-process-status), [`POST /process-command`](#post-process-command), [`/dashboard`](#대시보드), [`/swagger`](#swagger) |
+| 상태·제어 | [`GET /healthz`](#get-healthz-ex), [`GET /ex/info`](#get-exinfo-ex), [`GET /ex/logs`](#get-exlogs-ex), [`POST /ex/sender/refresh`](#post-exsenderrefresh-ex), [로그 파일](#로그), [`GET /process-status`](#get-process-status), [`POST /process-command`](#post-process-command), [`/dashboard`](#대시보드), [`/swagger`](#swagger) |
 
 ---
 
@@ -395,7 +398,11 @@ KakaoTalk 로그인 세션 토큰을 돌려줍니다. 카카오링크 전송 등
                        "last_error": "…", "last_error_at_ms": 1796550000000 },
             "media": { "status": "ok", "pending": 0, "consecutive_timeouts": 0, "consecutive_failures": 0,
                        "delivered": 12, "timeouts": 0, "failures": 0 },
-            "unattributed_failures": 0 } }                   // 어느 전송인지 모르는 실패 (전송 시작 전의 예외)
+            "unattributed_failures": 0 },                   // 어느 전송인지 모르는 실패 (전송 시작 전의 예외)
+  // 아래는 기능별 구역입니다. 데몬이 해당 기능을 켰을 때만 있습니다.
+  "sender": { … },   // 답장에 쓰는 값 — 아래 표
+  "kakao": { … },    // 카카오톡 상태 — 아래 표
+  "logs": { … } }    // 로그 파일·버퍼 — 아래 표
 ```
 
 `events` 는 받은 파일 변경 알림 수, `pokes` 는 그 때문에 실제로 DB 를 확인한 횟수입니다.
@@ -403,6 +410,88 @@ KakaoTalk 로그인 세션 토큰을 돌려줍니다. 카카오링크 전송 등
 `send` `[EX]` 는 [`/reply`](#post-reply--메시지-보내기) 의 보내는 길(텍스트는 알림 답장, 미디어는 공유 인텐트)별
 상태입니다. 확인된 전송(`delivered`) 없이 `timeout`·`failed` 가 `degraded_after`(`IRIS_REPLY_DEGRADED_AFTER`)번
 이어지면 `degraded` 가 되고, 확인된 전송이 하나 생기면 `ok` 로 돌아갑니다. 데몬이 시작된 뒤의 값입니다.
+
+기능별 구역은 각 기능이 따로 등록합니다(`ex/ExInfoSections.kt`). 구역 하나를 만들다 실패하면 그 구역만
+`{"error":"…"}` 가 됩니다.
+
+**`sender`** — 텍스트 답장의 `noti_referer` 와 `recipient_id`. upstream 은 둘을 기동할 때 한 번 읽지만,
+Iris-EX 는 텍스트 답장마다 referer 파일의 mtime·크기를 확인해 바뀌었으면 다시 읽습니다
+([구조](ARCHITECTURE.md#답장에-쓰는-값-다시-읽기)). **referer 값 자체는 어디에도 내보내지 않습니다** — 해시만 나옵니다.
+
+| 필드 | 뜻 |
+|---|---|
+| `referer_known` | referer 를 읽은 적이 있는가. `false` 면 upstream 이 기동 때 읽은 값(없으면 `"Iris"`)을 씁니다 |
+| `referer_hash` | `sha256:` + 앞 12자리. 바뀌었는지만 볼 수 있습니다 |
+| `referer_changes`, `referer_changed_at_ms` | 데몬이 뜬 뒤 값이 바뀐 횟수와 마지막 시각 |
+| `referer_sources` | 보는 파일(`files/datastore/Hardware.preferences_pb` — 26.10+, `shared_prefs/KakaoTalk.hw.perferences.xml` — 그 이전) 마다 `path`, `exists`, `mtime_ms`, `size` |
+| `last_check_at_ms` | 마지막으로 파일을 확인한 시각 (= 마지막 텍스트 답장) |
+| `read_failures`, `last_error` | 다시 읽기에 실패한 횟수와 마지막 이유. 실패하면 이전 값을 계속 쓰고 5초 뒤 다시 시도합니다 |
+| `recipient_id`, `recipient_id_changes`, `recipient_id_changed_at_ms` | DB 에서 다시 찾은 봇 계정 ID. `null` 이면 저장된 `bot_id` 를 씁니다. 찾지 못하면 30초 간격으로 다시 찾습니다 |
+| `refreshes`, `last_refresh_reason`, `last_refresh_at_ms` | 강제로 다시 읽은 횟수와 이유 (`start`, `api`, `kakao:process` …) |
+
+**`kakao`** — 카카오톡 쪽 상태. 30초마다(`IRIS_EX_KAKAO_POLL_MS`) 확인하고, 텍스트 답장 직전에도 카카오톡
+프로세스의 시작 시각이 그대로인지 봅니다. 무엇이든 바뀌면 로그에 `KakaoState: changed [...]` 를 남기고
+`sender` 를 다시 읽게 합니다.
+
+| 필드 | 뜻 |
+|---|---|
+| `version_name`, `version_code`, `last_update_time` | `dumpsys package com.kakao.talk` 의 값 (`last_update_time` 은 기기 시간대 그대로) |
+| `pid`, `process_start_ms` | 카카오톡 주 프로세스(`com.kakao.talk`)와 시작 시각 (`/proc`) |
+| `referer_source_mtime_ms` | referer 파일 중 가장 최근 mtime |
+| `changes`, `last_change`, `last_change_at_ms` | 바뀐 횟수, 마지막으로 바뀐 항목(`version`, `last_update_time`, `process`, `referer_mtime`), 시각 |
+| `polls`, `last_poll_at_ms`, `last_error` | 확인 횟수, 마지막 확인 시각, 읽지 못한 항목 (읽지 못한 값은 이전 값을 유지) |
+
+**`logs`** — `file`(로그 파일 경로, 꺼져 있으면 `null`), `bytes_written`, `rotations`, `write_errors`, `last_error`,
+`ring_size`/`ring_capacity`/`last_seq`(`/ex/logs` 버퍼), `stdout_capped`(아래 [로그](#로그)).
+
+### `GET /ex/logs` `[EX]`
+
+최근 데몬 로그(최대 1000줄)를 읽습니다. 읽기 전용이고 토큰이 필요합니다.
+`?since=<seq>` 보다 뒤의 줄을 오래된 것부터 `?limit=` 줄(기본 200, 최대 500)까지 돌려줍니다.
+
+```jsonc
+{ "entries": [ { "seq": 812, "time_ms": 1796551234567, "level": "INFO",   // INFO = stdout, ERROR = stderr
+                 "message": "SenderState: referer changed sha256:… -> sha256:…",
+                 "request_id": "9f1c…" } ],                               // HTTP 요청 처리 중에 찍힌 줄만
+  "next": 812,      // 다음 요청의 since
+  "more": false,    // limit 때문에 남은 줄이 있다
+  "gap": false }    // since 이후의 줄 일부가 이미 버퍼에서 밀려났다
+```
+
+줄은 [로그 파일](#로그)과 같은 규칙으로 걸러져 있습니다. upstream 의 `/process-status` 의 `logs` 는 걸러지지 않은
+메모리 로그 그대로입니다.
+
+### `POST /ex/sender/refresh` `[EX]`
+
+referer 와 recipient_id 를 지금 다시 읽고, 위 `sender` 구역과 같은 JSON 을 돌려줍니다. 파일이 바뀌지 않았어도
+읽습니다. 텍스트 답장이 확인되지 않을 때 봇이나 다른 기능이 부를 수 있습니다(코드에서는 `SenderState.refresh(reason)`,
+다른 캐시를 같이 버리려면 `SenderState.addRefreshListener { … }`).
+
+### 로그
+
+`[EX]` upstream 은 데몬 출력을 메모리에 200줄만 두고, 기동 스크립트가 출력을 `/dev/null` 로 버려서 다시 시작하면
+아무것도 남지 않았습니다. Iris-EX 는 출력 전체를 아래 두 곳에 남깁니다.
+
+| 위치 | 내용 | 크기 |
+|---|---|---|
+| `<작업 폴더>/logs/iris.log` (기본 `/data/local/tmp/Iris.work/logs/`) | 데몬이 찍는 모든 줄 + 시각·수준·요청 ID | 1 MiB 에서 `iris.log.1` … `.3` 으로 회전 |
+| `<작업 폴더>/iris.out` | `iris_control start`(·`.ps1`)가 넘긴 stdout/stderr — 데몬이 Java 로그를 쓰기 전 오류까지 | 시작할 때 이전 것을 `iris.out.1` 로. 한 번 실행에 8 MiB 까지, 그 뒤는 `iris.log` 에만 |
+
+두 곳과 `/ex/logs` 모두 같은 규칙으로 거릅니다.
+
+- **referer 같은 비밀 값은 언제나** `<redacted sha256:…>` 로 바뀝니다.
+- **메시지 본문은 기본으로 뺍니다.** webhook 로그(`JSON Data being sent:`, `HTTP Response Body:`)는 줄 전체를
+  (본문이 여러 줄이면 이어지는 줄도 `<omitted body line>` 으로),
+  다른 줄의 JSON `msg`·`message`·`attachment`·`supplement`·`data` 값은 `<omitted>` 로 바꿉니다.
+  `IRIS_EX_LOG_BODIES=on` 일 때만 남깁니다.
+
+파일과 폴더는 소유자(root)만 읽을 수 있습니다(0600·0700). 설정: `IRIS_EX_LOG=off`(파일을 쓰지 않음),
+`IRIS_EX_LOG_MAX_BYTES`(기본 1048576, 최소 4096), `IRIS_EX_LOG_FILES`(회전 파일 수, 기본 3, 1~20),
+`IRIS_EX_STDOUT_MAX_BYTES`(stdout 상한, 기본 8388608, `0` 은 무제한).
+
+```bash
+adb shell su root tail -n 100 /data/local/tmp/Iris.work/logs/iris.log
+```
 
 ### `GET /process-status`
 

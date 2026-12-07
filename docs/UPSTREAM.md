@@ -25,6 +25,8 @@ upstream 파일에서 고친 곳 전부입니다. 충돌이 나면 이 표대로
 | 파일 | 위치 | 넣은 것 |
 |---|---|---|
 | `Main.kt` | `dbObserver.startPolling()` 다음 | `ex.Realtime.start(kakaoDb.dbDirPath) { dbObserver.pokeNow() }` |
+| `Main.kt` | `RuntimeLog.captureStdout("Iris")` 바로 앞 | `ex.ExLog.start()` — 로그 파일·`/ex/logs` 버퍼, 본문·referer 가리기 |
+| `Main.kt` | `val kakaoDb = KakaoDB()` 다음 | `ex.ExDiagnostics.start({ KakaoDB.resolveBotUserId { sql -> kakaoDb.connection.rawQuery(sql, null) } })` — referer·recipient_id 다시 읽기, 카카오톡 상태 기록 |
 | `DBObserver.kt` | 폴링 태스크의 `val desired = …` | 값을 `ex.Realtime.effectiveDelay(…)` 로 감쌈 |
 | `DBObserver.kt` | `startPolling()` 위 | `poker`(`ex.Coalescer`) 필드와 `pokeNow()` |
 | `IrisServer.kt` | `embeddedServer(Netty, …)` | `host`/`port` 인자 대신 `configure = { ex.ExServer.configureEngine(this, port) }`, 블록 첫 줄에 `ex.ExServer.install(this)` |
@@ -39,9 +41,13 @@ upstream 파일에서 고친 곳 전부입니다. 충돌이 나면 이 표대로
 | `Replier.kt` | `sendMediaInternal()` 첫 줄 | `ex.Replies.mediaAttempt(room)` |
 | `AndroidHiddenApi.kt` | `getStartServiceMethod()` 의 두 `method.invoke(…)` 의 닫는 괄호 | `).also { ex.Replies.serviceResult(it) }` — 버리던 `ComponentName` 으로 거절(null·`"!"`·`"!!"`·`"?"`)을 기록 |
 | `ObserverHelper.kt` | `checkChange()` 의 브로드캐스트 필터(`val filter = …`) 앞 | `ex.Replies.observe(cursor, columnNames)` — 필터와 상관없이 봇 자신의 행을 확인 |
+| `Replier.kt` | `sendMessageInternal()` 의 `putExtra("noti_referer", …)` | 값을 `ex.SenderState.referer(referer)` 로 감쌈 — 큐에서 꺼내 보내는 순간의 값 |
+| `Replier.kt` | `sendMessageInternal()` 의 `val recipientId = …` | 값을 `ex.SenderState.botId(Configurable.botId)` 로 감쌈 |
+| `iris_control` | `IRIS_START_COMMAND` | `> /dev/null` 대신 `/data/local/tmp/Iris.work/iris.out` 으로 (시작할 때 이전 것을 `iris.out.1` 로) |
+| `iris_control.ps1` | `Iris-Start` 의 `adb shell` | 같은 리다이렉트 (`iris_control_termux` 는 원래 `iris.log` 에 남기므로 그대로) |
 | `app/build.gradle.kts` | `plugins { }` 블록 다음 (기존 줄은 건드리지 않고 한 줄만 추가) | `apply(from = "../gradle/ex-coverage.gradle.kts")` — 테스트 전용 의존성(`ktor-server-test-host`), 단위 테스트 환경(android.jar 스텁 기본값, 테스트용 작업 폴더·`assets/`), ex/ JaCoCo 커버리지 작업. 내용은 전부 `gradle/ex-coverage.gradle.kts`(우리 파일)에 있고 `gradle/libs.versions.toml` 은 고치지 않음 |
 
-확인: `git diff upstream/main -- app/src/main/java/party/qwer/iris ':!app/src/main/java/party/qwer/iris/ex' app/build.gradle.kts build.gradle.kts gradle/libs.versions.toml`
+확인: `git diff upstream/main -- app/src/main/java/party/qwer/iris ':!app/src/main/java/party/qwer/iris/ex' app/build.gradle.kts build.gradle.kts gradle/libs.versions.toml iris_control iris_control.ps1`
 의 결과가 위 표와 같아야 합니다.
 
 그 밖에 upstream 과 다른 파일: `README.md`(우리 것), `.gitattributes`, `.github/`, `scripts/`, `tools/`, `docs/`,

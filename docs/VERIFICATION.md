@@ -178,11 +178,52 @@ fsync 를 하지 않는 쓰기(`synchronous=NORMAL`)에서는 이 틈이 아주 
 android.jar 스텁 위의 테스트라 `ComponentName` 의 실제 값, `Cursor` 의 실제 동작, 카카오톡이 봇 행을 쓰는 방식은
 확인되지 않았습니다. 진짜 카카오톡에서 확인할 것은 [로드맵](ROADMAP.md#02--운영-관측과-안정성) 에 적었습니다.
 
+## 답장 진단 — 기기 검증 안 됨
+
+2026-12-07 에 넣은 `SenderState`(referer·recipient_id 다시 읽기), `KakaoState`(카카오톡 상태 기록), `ExLog`(남는 로그)는
+**기기 검증 안 됨** 입니다. 로그인한 카카오톡이 있는 시험 기기가 없고, 운영 기기에서 메시지를 보내 볼 수 없었습니다.
+redroid 픽스처로도 돌리지 않았습니다.
+
+실제로 확인한 것 (JVM 단위 테스트, 기기 없음 — `SenderStateTest`, `KakaoStateTest`, `ExLogTest`, `ExDiagnosticsTest`,
+`DiagnosticsWiringTest`, ex/ 줄·분기 100%):
+
+- XML(26.10 이전)과 DataStore(26.10+) 설정 파일을 임시 폴더에 흉내 내고 다시 쓰면 다음 답장에서 새 referer 를 씀.
+  같은 크기로 다시 써도 mtime 으로 알아챔. 파일이 깨지거나(쓰다 만 XML·protobuf) 지워지면 이전 값을 쓰고 5초 뒤 다시 읽음
+- 봇 계정 ID 는 파일이 바뀌거나 강제로 다시 읽을 때만 DB 에서 다시 찾음. 0·null·예외면 저장된 값
+- 가짜 `/proc` 트리에서 주 프로세스(`com.kakao.talk`, `:push` 등 제외)를 찾고 시작 시각 계산. PID·시작 시각이 바뀌면
+  `SenderState.refresh("kakao:process")`, 답장 직전 확인으로도 잡힘. 가짜 `dumpsys package` 출력 해석
+- 로그 회전(크기·파일 수·가장 오래된 것 삭제·0600), 버퍼 상한과 `?since=` 페이지, `/ex/logs`·`/ex/sender/refresh` 는 토큰
+  없이 401, referer 가 로그·`/ex/info` 어디에도 그대로 나오지 않음, 응답마다 `X-Request-Id`
+- `SenderState`·`KakaoState` 싱글턴을 어느 순서로 초기화해도 서로를 찾음 (새 클래스로더로 확인). 여러 줄 webhook 본문이
+  둘째 줄부터도 빠짐 (JDK·Android 의 출력 방식 둘 다)
+- `iris_control` 의 기동 명령이 펼쳐지는 모양(셸에서 `adb` 를 흉내 냄)과 리다이렉트·회전 명령을 리눅스 `sh` 로 실행
+- APK 빌드 (`assembleDebug`)
+
+확인하지 못한 것:
+
+- 진짜 카카오톡이 업데이트·재시작 때 referer 파일을 다시 쓰는지, 다시 읽은 값으로 답장이 실제로 가는지
+- 안드로이드의 `dumpsys package` 실제 출력, `app_process`(root)에서 다른 앱의 `/proc/<pid>/stat` 읽기, `su` 마다 다른
+  `sh -c "…; …"` 해석(`iris_control` 의 리다이렉트), 기기의 USER_HZ(100 으로 계산)
+- 오래 켜 두었을 때 로그 회전·`iris.out` 상한
+
+운영 기기에서 읽기만으로 원인을 좁히는 법:
+
+```bash
+adb shell dumpsys package com.kakao.talk | grep -E "versionName|lastUpdateTime"
+adb shell ps -A -o PID,STIME,ELAPSED,NAME | grep com.kakao.talk        # 카카오톡 프로세스 시작 시각
+adb shell "su -c 'stat -c \"%y %n\" /data/data/com.kakao.talk/shared_prefs/KakaoTalk.hw.perferences.xml /data/data/com.kakao.talk/files/datastore/Hardware.preferences_pb'"
+```
+
+`su` 의 인자 형식은 기기마다 다릅니다(`su -c '…'`, `su root sh -c '…'`, `su 0 …`). 한 가지가 안 되면 다른 것을 쓰세요.
+
+설정 파일 mtime 이나 카카오톡 프로세스 시작 시각이 "텍스트가 끊긴 시각" 근처면 이 문서의 가설과 맞습니다.
+
 ## 확인하지 못한 것
 
 - **진짜 카카오톡과의 동작 전부.** 실제 행의 복호화, 실제 스키마와의 차이, 카카오톡이 쓰는 저널 방식과 fsync 여부,
   SQLCipher 로 암호화된 DB(검색·사용자 이름), `/aot`.
 - **메시지 전송**(`/reply` 가 실제 방에 표시되는지)과 그 결과 확인(`delivered`/`timeout`/`failed` 판정). 알림 답장 경로는 카카오톡이 있어야 합니다.
+- **답장 진단**(referer 다시 읽기, 카카오톡 상태 기록, 로그 파일) — [위](#답장-진단--기기-검증-안-됨).
 - **ARM64 기기와 실제 휴대폰.** 이번 환경은 x86_64 redroid 하나입니다.
 - 오래 켜 두었을 때(며칠)의 메모리·감시 유지, 감시 한도를 넘겼을 때의 동작.
 - PEM 인증서를 직접 주는 경우(`IRIS_TLS_CERT`/`IRIS_TLS_KEY`)는 단위 테스트로만 확인했습니다.

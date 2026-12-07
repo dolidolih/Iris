@@ -4,7 +4,7 @@
 IRIS_PROCESS_NAME="qwer"
 IRIS_PROCESS_KEYWORD="app_process"
 # IRIS_START_COMMAND no longer includes 'adb shell'. This is now handled by the ADB_CMD variable.
-IRIS_START_COMMAND="'su root sh -c \"CLASSPATH=/data/local/tmp/Iris.apk app_process / party.qwer.iris.Main > /dev/null 2>&1\"' &"
+IRIS_START_COMMAND="'su root sh -c \"umask 077; mkdir -p /data/local/tmp/Iris.work; mv -f /data/local/tmp/Iris.work/iris.out /data/local/tmp/Iris.work/iris.out.1 2>/dev/null; CLASSPATH=/data/local/tmp/Iris.apk app_process / party.qwer.iris.Main > /data/local/tmp/Iris.work/iris.out 2>&1\"' &" # [EX] 출력을 버리지 않고 iris.out 에 (docs/API.md#로그)
 IRIS_APK_URL="https://github.com/dolidolih/Iris/releases/latest/download/Iris.apk"
 IRIS_APK_PATH="/data/local/tmp/Iris.apk"
 IRIS_APK_LOCAL_FILE="Iris.apk"

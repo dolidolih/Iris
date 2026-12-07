@@ -59,8 +59,13 @@
   - [ ] upstream 에 제안: `startService` 의 `ComponentName` 을 확인해 거절을 예외로 올리기 (지금은 버림)
   - [ ] node-iris: `reply(…, {confirm: true})` — `ex_request_id` 로 결과를 기다리고, 404 면 예전처럼 동작
 - [ ] 이벤트 재전송: `/ws?since=<_id>` 로 끊긴 동안의 메시지를 이어 받기 (봇 재시작 때 메시지 유실 방지)
+- [x] 답장 referer·recipient_id 를 "지금 값"으로: 설정 파일 mtime 이 바뀌거나 카카오톡이 다시 뜨면 다시 읽기
+      (`/ex/info` 의 `sender`, `POST /ex/sender/refresh`). 텍스트 답장만 몇 시간 동안 조용히 사라지고 Iris 를
+      다시 시작하면 고쳐진 운영 장애에서 나옴. **기기 검증 안 됨** ([VERIFICATION](VERIFICATION.md#답장-진단--기기-검증-안-됨))
+- [x] 카카오톡 상태 기록: 버전·업데이트 시각·프로세스 시작 시각·referer 파일 mtime (`/ex/info` 의 `kakao`), 바뀌면 로그와 다시 읽기
+- [x] 남는 로그: 크기 제한·회전 파일, `GET /ex/logs?since=`, 요청 ID, 기동 스크립트 출력을 `/dev/null` 대신 파일로
 - [ ] 지표: `/ex/metrics` (감지 지연 분포, 큐 길이, 폐기 수, 복호화 실패 수)
-- [ ] 로그에서 메시지 본문 빼는 옵션 (webhook 전송 로그)
+- [x] 로그에서 메시지 본문 빼는 옵션 (webhook 전송 로그) — 기본으로 뺌, `IRIS_EX_LOG_BODIES=on` 일 때만 남김
 - [ ] 권한이 나뉜 토큰: 읽기 전용 / 전송 가능 / 관리
 - [ ] webhook 재시도와 서명(HMAC)
 - [ ] 카카오톡 로그인 상태·세션 만료 감지 (`/ex/info` 에 표시, 이벤트로 알림)

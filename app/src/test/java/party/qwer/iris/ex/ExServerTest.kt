@@ -24,6 +24,7 @@ import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import io.ktor.server.websocket.WebSockets
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
@@ -56,6 +57,8 @@ class ExServerTest {
         tokenFile: File? = null,
         // 감시를 걸지 않은 상태 — 기기 밖이거나 inotify 가 실패한 데몬과 같다.
         realtime: RealtimeWatch = RealtimeWatch(envOf()) { _, _ -> error("no file watch in this test") },
+        // 다른 테스트가 등록한 구역(ExInfoSections)에 따라 결과가 달라지지 않게 비워 둔다.
+        sections: () -> Map<String, JsonElement> = { emptyMap() },
         replies: ReplyTracker = testTracker()
     ): ExDeps {
         val lookup = envOf(*env)
@@ -67,6 +70,7 @@ class ExServerTest {
             pollingRateMs = { pollingRateMs },
             botId = { 1234567890123456789L },
             realtime = realtime,
+            sections = sections,
             replies = replies
         )
     }

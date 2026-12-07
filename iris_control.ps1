@@ -74,7 +74,7 @@ function Iris-Start {
     } else {
         Write-Host "Starting Iris service..."
         $job = Start-Job -ScriptBlock {
-            adb shell "su root sh -c 'app_process -cp /data/local/tmp/Iris.apk / party.qwer.iris.Main'"
+            adb shell "su root sh -c 'umask 077; mkdir -p /data/local/tmp/Iris.work; mv -f /data/local/tmp/Iris.work/iris.out /data/local/tmp/Iris.work/iris.out.1 2>/dev/null; app_process -cp /data/local/tmp/Iris.apk / party.qwer.iris.Main > /data/local/tmp/Iris.work/iris.out 2>&1'" # [EX] 출력을 iris.out 에 (docs/API.md#로그)
         }
         Start-Sleep -Seconds 1
         Get-Job -Id $job.Id | Out-Null
