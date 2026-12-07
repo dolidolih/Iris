@@ -402,6 +402,7 @@ KakaoTalk 로그인 세션 토큰을 돌려줍니다. 카카오링크 전송 등
   // 아래는 기능별 구역입니다. 데몬이 해당 기능을 켰을 때만 있습니다.
   "sender": { … },   // 답장에 쓰는 값 — 아래 표
   "kakao": { … },    // 카카오톡 상태 — 아래 표
+  "sender_auto_refresh": { … },   // 확인되지 않은 텍스트 답장 뒤 저절로 다시 읽기 — 아래 표
   "logs": { … } }    // 로그 파일·버퍼 — 아래 표
 ```
 
@@ -427,7 +428,19 @@ Iris-EX 는 텍스트 답장마다 referer 파일의 mtime·크기를 확인해 
 | `last_check_at_ms` | 마지막으로 파일을 확인한 시각 (= 마지막 텍스트 답장) |
 | `read_failures`, `last_error` | 다시 읽기에 실패한 횟수와 마지막 이유. 실패하면 이전 값을 계속 쓰고 5초 뒤 다시 시도합니다 |
 | `recipient_id`, `recipient_id_changes`, `recipient_id_changed_at_ms` | DB 에서 다시 찾은 봇 계정 ID. `null` 이면 저장된 `bot_id` 를 씁니다. 찾지 못하면 30초 간격으로 다시 찾습니다 |
-| `refreshes`, `last_refresh_reason`, `last_refresh_at_ms` | 강제로 다시 읽은 횟수와 이유 (`start`, `api`, `kakao:process` …) |
+| `refreshes`, `last_refresh_reason`, `last_refresh_at_ms` | 강제로 다시 읽은 횟수와 이유 (`start`, `api`, `kakao:process`, `reply:timeout`, `reply:failed` …) |
+
+**`sender_auto_refresh`** — 보낸 텍스트 답장이 [`timeout`·`failed`](#get-exreplyid-ex--보낸-결과) 로 끝나면
+`sender` 를 저절로 다시 읽습니다(이유 `reply:timeout`·`reply:failed`). 장애 중 답장마다 다시 읽지 않도록
+30초에 한 번만 합니다. 큐에서 나가지도 못한 `timeout`, 미디어, 숫자가 아닌 방은 해당하지 않습니다.
+로그에는 `SenderAutoRefresh: text reply timeout — refreshing sender state (…)` 가 남습니다.
+
+| 필드 | 뜻 |
+|---|---|
+| `min_interval_ms` | 최소 간격 (30000) |
+| `triggered`, `last_at_ms`, `last_reason` | 저절로 다시 읽은 횟수, 마지막 시각과 이유 |
+| `skipped`, `last_skipped_at_ms` | 30초 안이라 건너뛴 횟수와 마지막 시각 |
+| `failures`, `last_error` | 다시 읽다 예외가 난 횟수와 마지막 예외 |
 
 **`kakao`** — 카카오톡 쪽 상태. 30초마다(`IRIS_EX_KAKAO_POLL_MS`) 확인하고, 텍스트 답장 직전에도 카카오톡
 프로세스의 시작 시각이 그대로인지 봅니다. 무엇이든 바뀌면 로그에 `KakaoState: changed [...]` 를 남기고
@@ -464,7 +477,8 @@ Iris-EX 는 텍스트 답장마다 referer 파일의 mtime·크기를 확인해 
 ### `POST /ex/sender/refresh` `[EX]`
 
 referer 와 recipient_id 를 지금 다시 읽고, 위 `sender` 구역과 같은 JSON 을 돌려줍니다. 파일이 바뀌지 않았어도
-읽습니다. 텍스트 답장이 확인되지 않을 때 봇이나 다른 기능이 부를 수 있습니다(코드에서는 `SenderState.refresh(reason)`,
+읽습니다. 텍스트 답장이 확인되지 않으면 데몬이 저절로 부르므로([`sender_auto_refresh`](#get-exinfo-ex)) 봇이 따로
+부를 일은 드뭅니다. 30초 제한이 없으니 확인하고 싶을 때 바로 쓸 수 있습니다(코드에서는 `SenderState.refresh(reason)`,
 다른 캐시를 같이 버리려면 `SenderState.addRefreshListener { … }`).
 
 ### 로그

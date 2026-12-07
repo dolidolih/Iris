@@ -42,6 +42,7 @@ import java.util.concurrent.TimeUnit
  * 가운데 같은 방·같은 내용의 봇 행이 [ReplySettings.confirmMs] 안에 생기면 `delivered`, 생기지 않으면
  * `timeout`, 보내다 예외가 났거나 서비스가 거절했으면 `failed` 로 적는다. 경로(텍스트·미디어)마다 연속 실패를
  * 세어 [ReplySettings.degradedAfter] 번이 넘으면 `degraded` 로 보여 준다.
+ * 보낸 텍스트가 `timeout`·`failed` 로 끝나면 [SenderAutoRefresh] 가 답장에 쓰는 값을 다시 읽게 한다.
  *
  * upstream 파일에는 호출 한 줄씩만 있다 (docs/UPSTREAM.md 의 연결 지점 표):
  *  - `IrisServer` `/reply`: [begin] · [accepted]
@@ -57,7 +58,9 @@ object Replies : ReplyTracker(
     botId = { Configurable.botId },
     decrypt = { enc, text, userId -> KakaoDecrypt.decrypt(enc, text, userId) },
     queueLength = { Replier.pendingCount },
-    schedule = SweepTimer(1000)
+    schedule = SweepTimer(1000),
+    // 람다 안에서 찾는다 — 묶인 참조는 초기화 순서에 따라 null 을 붙잡는다.
+    onTextUnconfirmed = { SenderAutoRefresh.onTextUnconfirmed(it) }
 )
 
 /** 확인 시간·판정 기준. 환경변수는 [from] 이 읽는다. */
@@ -308,6 +311,9 @@ internal class PathHealth {
  * @param decrypt (enc, 본문, user_id) → 복호화한 본문
  * @param queueLength `Replier` 큐에 남은 요청 수
  * @param schedule 주기적으로 [sweep] 을 돌릴 함수. 테스트는 아무것도 하지 않는 함수를 넣고 직접 부른다.
+ * @param onTextUnconfirmed 보내기 시작한 텍스트가 `timeout`·`failed` 로 끝났을 때 (이 객체의 잠금 안에서 부르므로
+ *   오래 걸리는 일은 다른 스레드로 넘긴다 — [SenderAutoRefresh]). 큐에서 나가지도 못한 `timeout` 은 부르지 않는다 —
+ *   보내지 않았으니 답장에 쓰는 값과 상관이 없다.
  */
 open class ReplyTracker(
     val settings: ReplySettings,
@@ -315,7 +321,8 @@ open class ReplyTracker(
     private val botId: () -> Long,
     private val decrypt: (Int, String, Long) -> String,
     private val queueLength: () -> Long,
-    schedule: (Runnable) -> Unit
+    schedule: (Runnable) -> Unit,
+    private val onTextUnconfirmed: (ReplyState) -> Unit = {}
 ) {
     /** 결과 이벤트 — `/ex/ws` 구독자에게 간다. upstream `/ws` 와는 별개다. */
     val events = WsFanout("ex-replies")
@@ -429,6 +436,15 @@ open class ReplyTracker(
         current = null
         health.getValue(path).failed(now, message)
         if (entry != null && entry.open()) resolve(entry, ReplyState.FAILED, now, message)
+        unconfirmed(path, ReplyState.FAILED)
+    }
+
+    /** 보낸 텍스트가 확인되지 않았다 — 알리다 실패해도 추적은 계속한다. */
+    private fun unconfirmed(path: SendPath, state: ReplyState) {
+        if (path != SendPath.TEXT) return
+        runCatching { onTextUnconfirmed(state) }.onFailure {
+            System.err.println("Replies: unconfirmed-text callback failed (${it.javaClass.simpleName})")
+        }
     }
 
     /** `ObserverHelper` 가 읽은 새 행 (브로드캐스트 필터 앞). 기다리는 요청이 없으면 아무것도 읽지 않는다. */
@@ -470,6 +486,7 @@ open class ReplyTracker(
                 }
                 health.getValue(entry.path).timedOut(now, message)
                 resolve(entry, ReplyState.TIMEOUT, now, message)
+                if (entry.attemptedAtMs != null) unconfirmed(entry.path, ReplyState.TIMEOUT)
             }
         }
         prune(now)

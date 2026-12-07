@@ -93,10 +93,25 @@ Iris-EX 는 이렇게 막습니다.
   referer 파일 mtime 을 30초마다 기록하고, 텍스트 답장 직전에는 프로세스 시작 시각만 다시 봅니다(파일 하나).
   카카오톡이 떠 있지 않았으면 답장 직전에 5초에 한 번 `/proc` 을 훑어 새로 뜬 프로세스를 찾습니다.
   무엇이든 바뀌면 로그를 남기고 `SenderState.refresh("kakao:…")` 를 부릅니다.
+- **`ex/SenderAutoRefresh`** — 보낸 텍스트 답장이 `timeout`·`failed` 로 끝나면(`ex/Replies` 의 판정)
+  `SenderState.refresh("reply:timeout")`(또는 `reply:failed`)을 부릅니다. 파일·프로세스에 변화가 보이지 않아도
+  Iris 를 다시 띄웠을 때처럼 값을 새로 읽게 하는 마지막 안전망입니다. 장애 중에는 답장마다 판정이 나므로
+  **30초에 한 번**만 하고, 건너뛴 수를 셉니다. 판정은 `Replies` 의 잠금 안(전송 루프·DB 감시·타이머 스레드)에서
+  나므로 다시 읽기(파일·DB)는 따로 띄운 스레드에서 합니다. 큐에서 나가지도 못한 `timeout`(보내지 않음), 미디어,
+  숫자가 아닌 방은 부르지 않습니다. 마지막 시각·이유는 `/ex/info` 의 `sender_auto_refresh` 구역과 로그에 남습니다.
 - 둘 다 `/ex/info` 의 `sender`·`kakao` 구역과 로그(`ex/ExLog`)에 **값 대신 해시**로 남깁니다.
 
 카카오톡이 referer 를 파일에 쓰지 않고 메모리에만 바꾸는 경우라면 파일을 다시 읽어도 고쳐지지 않습니다.
 그 경우에도 `kakao.changes`·로그에 "무엇이 언제 바뀌었는지"가 남아 원인을 가릴 수 있습니다.
+
+**다시 읽을 때 같이 버릴 캐시가 더 있는가** — 지금은 없다고 판단해 `addRefreshListener` 로 단 것이 없습니다.
+Iris 를 다시 띄우면 바뀌는 것 가운데 텍스트 경로에만 있는 것은 referer·recipient_id(위 두 값)와
+`AndroidHiddenApi` 가 처음 한 번 만든 `startService` 핸들(system_server 의 `IActivityManager` 프록시와 리플렉션
+`Method`)입니다. 이 핸들은 카카오톡이 아니라 system_server 를 가리키므로 카카오톡이 다시 떠도 낡지 않고, 연결이
+끊겼다면 `DeadObjectException` 이 나서 조용히 사라지지 않고 `failed` 로 잡힙니다. 버리려면 upstream 파일에
+한 줄 호출이 아닌 로직을 넣어야 해서 연결 지점 규칙에도 맞지 않습니다. 텍스트만 조용히 사라지는 장애가
+`reply:timeout` 다시 읽기 뒤에도 이어지면(`sender_auto_refresh.triggered` 가 늘고 `send.text` 가 계속 `degraded`)
+이 판단을 다시 봅니다.
 
 ## 그 밖에 하는 일
 
@@ -140,6 +155,7 @@ app/src/main/java/party/qwer/iris/
     ├── ExInfoSections.kt    /ex/info 에 기능별 구역을 붙이는 등록부
     ├── ExDiagnostics.kt     답장 진단 연결(Main 에서 한 번), /ex/logs, /ex/sender/refresh
     ├── SenderState.kt       referer·recipient_id 다시 읽기 (SenderTracker)
+    ├── SenderAutoRefresh.kt 확인되지 않은 텍스트 답장 뒤 저절로 다시 읽기, 30초에 한 번 (AutoRefresher)
     ├── KakaoState.kt        카카오톡 버전·프로세스·referer 파일 기록 (KakaoWatch, Dumpsys, ProcStat)
     ├── ExLog.kt             로그 파일·회전(LogFile), 버퍼(LogRing), 가리기(LogFilter), 요청 ID
     └── SelfSignedCert.kt    자체 서명 인증서 생성 (DER 직접 작성)

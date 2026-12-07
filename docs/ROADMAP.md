@@ -62,6 +62,9 @@
 - [x] 답장 referer·recipient_id 를 "지금 값"으로: 설정 파일 mtime 이 바뀌거나 카카오톡이 다시 뜨면 다시 읽기
       (`/ex/info` 의 `sender`, `POST /ex/sender/refresh`). 텍스트 답장만 몇 시간 동안 조용히 사라지고 Iris 를
       다시 시작하면 고쳐진 운영 장애에서 나옴. **기기 검증 안 됨** ([VERIFICATION](VERIFICATION.md#답장-진단--기기-검증-안-됨))
+  - [x] 보낸 텍스트 답장이 `timeout`·`failed` 면 저절로 다시 읽기(`reply:timeout`, 30초에 한 번, `/ex/info` 의
+        `sender_auto_refresh`). **기기 검증 안 됨** ([VERIFICATION](VERIFICATION.md#확인되지-않은-텍스트-답장-뒤-저절로-다시-읽기--기기-검증-안-됨))
+  - [ ] 진짜 장애에서: 다시 읽기만으로 텍스트가 다시 나가는지. 안 나가면 파일에 없는 값(메모리에만 있는 referer)을 의심
 - [x] 카카오톡 상태 기록: 버전·업데이트 시각·프로세스 시작 시각·referer 파일 mtime (`/ex/info` 의 `kakao`), 바뀌면 로그와 다시 읽기
 - [x] 남는 로그: 크기 제한·회전 파일, `GET /ex/logs?since=`, 요청 ID, 기동 스크립트 출력을 `/dev/null` 대신 파일로
 - [ ] 지표: `/ex/metrics` (감지 지연 분포, 큐 길이, 폐기 수, 복호화 실패 수)

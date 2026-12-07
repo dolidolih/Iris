@@ -163,12 +163,15 @@ class ExDiagnosticsTest {
     }
 
     @Test
-    fun startWiresSenderAndKakaoWatch() {
+    fun startWiresSenderKakaoWatchAndAutoRefresh() {
         var polls = 0
         val kakao = KakaoWatch({ polls++; null }, { null }, { null }, { null }, {}, { 0 }, {})
-        ExDiagnostics.start({ 99L }, envOf("IRIS_EX_KAKAO_POLL_MS" to "off"), sender, kakao)
+        ExInfoSections.unregister(AutoRefresher.SECTION)
+        val auto = AutoRefresher({}, { it.run() }, log = {})
+        ExDiagnostics.start({ 99L }, envOf("IRIS_EX_KAKAO_POLL_MS" to "off"), sender, kakao, auto)
         assertEquals("99", sender.info().recipient_id)
         assertEquals("start", sender.info().last_refresh_reason)
         assertEquals(1, polls)
+        assertTrue(ExInfoSections.snapshot().containsKey(AutoRefresher.SECTION))
     }
 }
