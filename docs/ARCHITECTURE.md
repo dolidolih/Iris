@@ -81,7 +81,9 @@ Iris 는 **카카오톡이 설치된 안드로이드 안에서 root 로 도는 �
 upstream 은 둘 다 **기동할 때 한 번** 읽습니다. 카카오톡이 업데이트되거나 프로세스가 다시 뜨면서 값이 바뀌면
 Iris 는 낡은 값을 계속 보내고, 카카오톡의 `NotificationActionService` 는 그런 답장을 **로그 없이 버립니다**
 (upstream 이슈 #134 분석). `/reply` 는 여전히 "Enqueued" 를 돌려주고, 사진 답장(공유 인텐트)과 수신은 계속
-되기 때문에 텍스트만 조용히 사라집니다. 데몬을 다시 시작하면 고쳐집니다.
+되기 때문에 텍스트만 조용히 사라집니다. 데몬을 다시 시작하면 고쳐집니다. 이것은 운영에서 본 증상과 코드로 세운
+**가설**이고, 진짜 카카오톡이 referer 파일을 언제 다시 쓰는지는 확인하지 못했습니다
+([VERIFICATION](VERIFICATION.md#답장-진단--기기-검증-안-됨)).
 
 Iris-EX 는 이렇게 막습니다.
 
@@ -90,7 +92,7 @@ Iris-EX 는 이렇게 막습니다.
   다시 읽을 때 봇 계정 ID 도 DB 에서 다시 찾습니다(찾지 못하면 이전 값을 쓰고 30초 간격으로 다시 찾음). 강제로 다시 읽기: `SenderState.refresh(reason)`,
   `POST /ex/sender/refresh`. 다른 캐시를 같은 때에 버려야 하면 `SenderState.addRefreshListener`.
 - **`ex/KakaoState`** — 카카오톡 버전·마지막 업데이트 시각(`dumpsys package`), 주 프로세스의 시작 시각(`/proc`),
-  referer 파일 mtime 을 30초마다 기록하고, 텍스트 답장 직전에는 프로세스 시작 시각만 다시 봅니다(파일 하나).
+  referer 파일 mtime 을 30초마다 기록하고, 텍스트 답장 직전에는 프로세스 시작 시각만 다시 봅니다(`/proc/<pid>/stat` 과 `/proc/stat`).
   카카오톡이 떠 있지 않았으면 답장 직전에 5초에 한 번 `/proc` 을 훑어 새로 뜬 프로세스를 찾습니다.
   무엇이든 바뀌면 로그를 남기고 `SenderState.refresh("kakao:…")` 를 부릅니다.
 - **`ex/SenderAutoRefresh`** — 보낸 텍스트 답장이 `timeout`·`failed` 로 끝나면(`ex/Replies` 의 판정)
@@ -99,7 +101,7 @@ Iris-EX 는 이렇게 막습니다.
   **30초에 한 번**만 하고, 건너뛴 수를 셉니다. 판정은 `Replies` 의 잠금 안(전송 루프·DB 감시·타이머 스레드)에서
   나므로 다시 읽기(파일·DB)는 따로 띄운 스레드에서 합니다. 큐에서 나가지도 못한 `timeout`(보내지 않음), 미디어,
   숫자가 아닌 방은 부르지 않습니다. 마지막 시각·이유는 `/ex/info` 의 `sender_auto_refresh` 구역과 로그에 남습니다.
-- 둘 다 `/ex/info` 의 `sender`·`kakao` 구역과 로그(`ex/ExLog`)에 **값 대신 해시**로 남깁니다.
+- `SenderState`·`KakaoState` 는 `/ex/info` 의 `sender`·`kakao` 구역과 로그(`ex/ExLog`)에 상태를 남기고, referer 는 **값 대신 해시**로만 남깁니다.
 
 카카오톡이 referer 를 파일에 쓰지 않고 메모리에만 바꾸는 경우라면 파일을 다시 읽어도 고쳐지지 않습니다.
 그 경우에도 `kakao.changes`·로그에 "무엇이 언제 바뀌었는지"가 남아 원인을 가릴 수 있습니다.
@@ -128,14 +130,14 @@ Iris 를 다시 띄우면 바뀌는 것 가운데 텍스트 경로에만 있는 
 
 ```
 app/src/main/java/party/qwer/iris/
-├── Main.kt                  진입점. 구성 요소를 만들고 잇습니다
-├── IrisServer.kt            Ktor(Netty) HTTP 서버와 모든 경로   ← [EX] 연결 지점
+├── Main.kt                  진입점. 구성 요소를 만들고 잇습니다    ← [EX] Realtime·ExLog·ExDiagnostics 시작
+├── IrisServer.kt            Ktor(Netty) HTTP 서버와 모든 경로   ← [EX] 서버 구성·경로·/reply 추적·/query
 ├── DBObserver.kt            폴링 스케줄러                      ← [EX] pokeNow, 안전망 간격
-├── ObserverHelper.kt        새 행 읽기·프레임 조립·조회 헬퍼
+├── ObserverHelper.kt        새 행 읽기·프레임 조립·조회 헬퍼      ← [EX] 봇 행 확인(Replies.observe)
 ├── KakaoDB.kt               DB 연결, 방·사람·반응 조회
 ├── KakaoDecrypt.kt          메시지 복호화
 ├── KakaoMessageType.kt      메시지 종류 분류·필터
-├── Replier.kt / MediaReply.kt / AndroidHiddenApi.kt   메시지 보내기    ← [EX] referer·recipient_id
+├── Replier.kt / MediaReply.kt / AndroidHiddenApi.kt   메시지 보내기    ← [EX] 전송 추적, referer·recipient_id, startService 결과
 ├── Crypto*Reader.kt / CryptoDbSnapshot.kt / SqlCipherNative.kt / KeystoreRawKey.kt / UserDbSaltStore.kt
 │                            SQLCipher 로 암호화된 카카오톡 DB 읽기
 ├── PathUtils.kt / KakaoHardwarePrefs.kt / WorkDirs.kt  경로·설정 파일 찾기

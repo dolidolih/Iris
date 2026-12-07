@@ -23,7 +23,7 @@ Iris-EX 는 [dolidolih/Iris](https://github.com/dolidolih/Iris) 의 fork 이고 
 
 upstream Iris 에도 해당하는 버그 수정·개선은 **upstream 에 먼저 PR 로 보내 주세요.** 받아들여지면 다음 동기화 때
 여기로 들어옵니다. upstream 코드의 버그를 여기서만 고치면 매일 하는 병합에서 충돌합니다.
-여기서 받는 것은 Iris-EX 가 더한 기능(실시간 감지, 인증, TLS, 대시보드, 빌드·문서)에 대한 변경입니다.
+여기서 받는 것은 Iris-EX 가 더한 기능(실시간 감지, 인증, TLS, 대시보드, 보낸 결과 확인, 답장 진단·로그, 빌드·문서)에 대한 변경입니다.
 
 ## 개발 환경
 
@@ -48,7 +48,8 @@ Android SDK 가 없어도 기여할 수 있습니다. 브랜치를 올려 PR 을
   테스트를 넣어 주세요.
 - 테스트는 JUnit 4 로 `app/src/test/java/party/qwer/iris/ex/` 에 씁니다. HTTP 동작은 Ktor 테스트 호스트
   (`testApplication`)로 확인합니다([`ExServerTest.kt`](./app/src/test/java/party/qwer/iris/ex/ExServerTest.kt)).
-- 환경변수·작업 폴더·APK 자산처럼 기기에만 있는 것은 생성자 인자로 받게 만들어(`TokenAuth`, `TlsSetup`, `RealtimeWatch`, `ExDeps`)
+- 환경변수·작업 폴더·APK 자산처럼 기기에만 있는 것은 생성자 인자로 받게 만들어(`TokenAuth`, `TlsSetup`, `RealtimeWatch`, `ExDeps`, `ReplyTracker`, `SenderTracker`,
+  `KakaoWatch`, `AutoRefresher`, `LogHub`)
   테스트에서 가짜 값을 넣습니다. 커버리지 제외 주석으로 수치를 맞추지 않습니다.
 - 커버리지 수치는 **ex/ 코드만** 셉니다. upstream 코드는 upstream 에서 관리하고 대부분 실제 기기가 있어야 돌아서
   넣지 않습니다([codecov.yml](./codecov.yml)).
@@ -58,7 +59,9 @@ Android SDK 가 없어도 기여할 수 있습니다. 브랜치를 올려 PR 을
   빈 스텁이라(`isReturnDefaultValues`) 거기서 확인되는 것은 우리 쪽 연결뿐입니다 — 이런 부분을 고치면 실제 기기나
   redroid 에서 확인한 내용을 PR 에 적어 주세요.
 - 기본 연결(`ExDeps.default`, `IrisAuth.instance`, `Realtime`)은
-  [`DefaultWiringTest.kt`](./app/src/test/java/party/qwer/iris/ex/DefaultWiringTest.kt) 가 가짜 없이 확인합니다. Gradle 이
+  [`DefaultWiringTest.kt`](./app/src/test/java/party/qwer/iris/ex/DefaultWiringTest.kt) 가, 답장 진단 싱글턴(`ExLog`, `SenderState`,
+  `KakaoState`)은 [`DiagnosticsWiringTest.kt`](./app/src/test/java/party/qwer/iris/ex/DiagnosticsWiringTest.kt) 가 가짜 없이
+  확인합니다. Gradle 이
   테스트에 `IRIS_WORK_DIR`·`IRIS_CONFIG_PATH` 를 빌드 폴더로 주고 `assets/` 를 클래스패스에 올립니다.
 
 ## 커밋
@@ -94,11 +97,11 @@ Dependabot 과 upstream 동기화 같은 자동화 PR 에는 적용하지 않습
 모든 변경(메인테이너 자신의 것 포함)은 PR 로 들어가며, 병합 전에 아래를 확인합니다.
 
 - `build`(단위 테스트·ex/ 커버리지 하한·APK 빌드)와 CodeQL 이 통과했다.
-- `git diff upstream/main -- app/src/main/java/party/qwer/iris ':!app/src/main/java/party/qwer/iris/ex'` 의 결과가
+- [UPSTREAM.md 의 확인 명령](./docs/UPSTREAM.md#연결-지점)(`git diff upstream/main -- …`)의 결과가
   [연결 지점 표](./docs/UPSTREAM.md#연결-지점)와 같다.
 - 동작 변경·버그 수정에 테스트가 있다. ex/ 커버리지가 이유 없이 떨어지지 않았다.
 - 인증·`/query` 읽기 전용·TLS 를 건드리면 실패했을 때 **닫히는 쪽**으로 동작한다(토큰을 못 만들면 모두 거절,
-  인증서를 못 만들면 기동 실패). 토큰과 대화 내용이 로그에 새로 남지 않는다.
+  인증서를 못 만들면 기동 실패). 토큰, 답장 referer, 대화 내용이 로그·`/ex/info` 에 새로 남지 않는다.
 - 실제 기기에서만 확인할 수 있는 변경이면 확인한 환경(카카오톡 버전, Android/redroid 버전)이 PR 에 적혀 있다.
 
 같은 저장소에서 올린 PR 에는 [@delivery-jr-automate](https://github.com/delivery-jr-automate) 계정이 **AI 자동 검토**를
@@ -113,7 +116,8 @@ Dependabot 과 upstream 동기화 같은 자동화 PR 에는 적용하지 않습
 ## 버그 제보·기능 제안
 
 [GitHub Issues](https://github.com/delivery-junior/Iris-EX/issues) 의 양식을 써 주세요. 버그 제보에는 카카오톡 버전,
-Android/redroid 버전, 토큰을 지운 `/ex/info` 출력이 필요합니다.
+Android/redroid 버전, `/ex/info` 출력(`bot_id`·`sender.recipient_id` 는 가림)이 필요합니다. 답장이 나가지 않는 문제면
+[README 의 "답장이 안 나갈 때"](./README.md#답장이-안-나갈-때) 에 적은 값도 같이 붙여 주세요.
 
 보안 문제는 공개 이슈 대신 [SECURITY.md](./SECURITY.md) 의 방법으로 알려 주세요.
 

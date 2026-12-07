@@ -23,13 +23,17 @@
 > **English** — Iris-EX is a fork of [dolidolih/Iris](https://github.com/dolidolih/Iris), an Android daemon
 > that exposes KakaoTalk's local database over HTTP/WebSocket for building chat bots. It keeps upstream's wire
 > format and adds event-driven message detection (inotify instead of 100 ms polling), token authentication on
-> every route, a read-only `/query` by default, optional HTTPS/WSS, and a rewritten dashboard. Upstream changes
+> every route, a read-only `/query` by default, optional HTTPS/WSS, and a rewritten dashboard. It also reports
+> whether each `/reply` actually reached the chat (`ex_request_id`, `GET /ex/reply/{id}`, `/healthz?deep=1`), re-reads
+> the values text replies depend on when they may have gone stale, and keeps size-limited log files. Upstream changes
 > are merged daily by an automated pull request. Documentation is in Korean; issues in English are welcome.
 
 **상태: 0.1.0 미리 보기(pre-release, 2026-12-07).** [Releases](https://github.com/delivery-junior/Iris-EX/releases/tag/ex-v0.1.0)
 에서 `Iris-EX.apk` 를 받을 수 있습니다. 단위 테스트와 APK 빌드는 CI 에서 확인합니다. 실시간 감지·인증·TLS·대시보드는
-redroid 14 (x86_64) 에서 가짜 카카오톡 데이터로 확인했습니다 ([기기 검증](docs/VERIFICATION.md)). 로그인한 진짜
-카카오톡, ARM64, 실제 기기에서의 확인은 아직 남아 있습니다 — 진행 상황은 [ROADMAP](docs/ROADMAP.md) 에 적습니다.
+redroid 14 (x86_64) 에서 가짜 카카오톡 데이터로 확인했습니다 ([기기 검증](docs/VERIFICATION.md)). 보낸 결과 확인과
+답장 진단(referer·recipient_id 다시 읽기, 카카오톡 상태 기록, 로그 파일)은 **단위 테스트로만** 확인했고 기기에서는
+돌려 보지 않았습니다. 로그인한 진짜 카카오톡, ARM64, 실제 기기에서의 확인은 아직 남아 있습니다 — 진행 상황은
+[ROADMAP](docs/ROADMAP.md) 에 적습니다.
 
 커버리지 배지는 **Iris-EX 가 더한 코드(`party/qwer/iris/ex/`)만** 잰 수치입니다. upstream 코드(약 7천 줄)는
 upstream 에서 관리하고 대부분 실제 기기가 있어야 돌아서 넣지 않았습니다. 저장소 전체 커버리지가 아닙니다
@@ -64,7 +68,8 @@ curl -fLO https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.1.0
 curl -fLO https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.1.0/Iris-EX.apk.SHA256
 sha256sum -c Iris-EX.apk.SHA256 && adb push Iris-EX.apk /data/local/tmp/Iris.apk
 
-# 2. 실행합니다 (root 필요)
+# 2. 실행합니다 (root 필요). 출력은 버려도 로그는 <작업 폴더>/logs/iris.log 에 남습니다.
+#    데몬이 로그 파일을 열기 전의 오류까지 남기려면 iris_control start 로 띄우세요 (iris.out — docs/API.md 의 "로그")
 adb shell "su root sh -c 'CLASSPATH=/data/local/tmp/Iris.apk app_process / party.qwer.iris.Main > /dev/null 2>&1 &'"
 
 # 3. 자동으로 만들어진 토큰을 확인합니다
@@ -72,7 +77,8 @@ adb shell su root cat /data/local/tmp/Iris.work/token
 
 # 4. 확인
 curl http://<기기 IP>:3000/healthz                                    # ok
-curl -H "Authorization: Bearer <토큰>" http://<기기 IP>:3000/ex/info   # 감지 방식·TLS·인증 상태
+curl -H "Authorization: Bearer <토큰>" http://<기기 IP>:3000/ex/info   # 감지 방식·TLS·인증·전송 상태
+curl "http://<기기 IP>:3000/healthz?deep=1"                           # 보내는 길까지: ok, 아니면 503 degraded
 ```
 
 브라우저에서 `http://<기기 IP>:3000/dashboard` 를 열고 토큰을 넣으면 대시보드가 열립니다.
@@ -114,13 +120,62 @@ redroid 설치, 카카오톡 설치, 봇 프로젝트 생성까지 한 번에 �
 | `IRIS_TLS_CERT`, `IRIS_TLS_KEY` | (없음) | PEM 인증서·키(PKCS#8) 경로. 없으면 자체 서명 인증서 생성 |
 | `IRIS_TLS_NAMES` | (없음) | 자체 서명 인증서에 넣을 호스트 이름/IP (쉼표 구분) |
 | `IRIS_TLS_PLAIN_PORT` | (없음) | TLS 와 함께 평문도 열 포트 |
-| `IRIS_EX_LOG` | `on` | `off` 면 로그 파일(`<작업 폴더>/logs/iris.log`)을 쓰지 않음 ([로그](docs/API.md#로그)) |
-| `IRIS_EX_LOG_BODIES` | `off` | `on` 이면 로그에 메시지 본문을 남김 |
-| `IRIS_EX_LOG_MAX_BYTES`, `IRIS_EX_LOG_FILES` | `1048576`, `3` | 로그 파일 회전 크기와 남길 파일 수 |
+| `IRIS_EX_LOG` | `on` | `off`(또는 `0`·`false`·`no`)면 로그 파일(`<작업 폴더>/logs/iris.log`)을 쓰지 않음 ([로그](docs/API.md#로그)) |
+| `IRIS_EX_LOG_BODIES` | `off` | `on`(또는 `1`·`true`·`yes`)이면 로그에 메시지 본문을 남김 |
+| `IRIS_EX_LOG_MAX_BYTES`, `IRIS_EX_LOG_FILES` | `1048576`, `3` | 로그 파일 회전 크기(최소 4096)와 회전해 남길 이전 파일 수(`iris.log.1`…, 1~20) |
 | `IRIS_EX_STDOUT_MAX_BYTES` | `8388608` | 한 번 실행에 stdout(`iris.out`)으로 넘기는 상한. `0` 은 무제한 |
-| `IRIS_EX_KAKAO_POLL_MS` | `30000` | 카카오톡 상태(버전·프로세스·referer 파일) 확인 간격. `off` 면 기동 때 한 번 |
+| `IRIS_EX_KAKAO_POLL_MS` | `30000` | 카카오톡 상태(버전·프로세스·referer 파일) 확인 간격(최소 1000). `off`·`0` 이면 기동 때 한 번 |
 
+`IRIS_REPLY_*` 세 값은 1~86400 의 정수만 받고, 그 밖의 값이면 기본값을 씁니다.
 upstream 의 환경변수(`IRIS_CONFIG_PATH`, `IRIS_WORK_DIR`, `KAKAOTALK_APP_UID`, `KAKAOTALK_ACCOUNT_DIR` 등)도 그대로 씁니다.
+
+## 답장이 안 나갈 때
+
+`/reply` 의 `"Enqueued"` 는 큐에 넣었다는 뜻일 뿐입니다. 카카오톡은 텍스트 답장(알림 답장 인텐트)을 오류 없이
+버릴 수 있어서, 데몬도 살아 있고 메시지도 받는데 봇의 답만 방에 나가지 않는 일이 생길 수 있습니다. 아래 기능은
+**단위 테스트로만 확인했고 진짜 카카오톡에서는 확인하지 않았습니다** ([기기 검증](docs/VERIFICATION.md#전송-결과-확인--기기-검증-안-됨)).
+
+**알아채는 법**
+
+| 어디서 | 무엇을 |
+|---|---|
+| `GET /healthz?deep=1` (토큰 없음) | 텍스트·미디어 중 하나라도 `degraded` 면 `503 degraded`, 아니면 `200 ok`. 감시 도구에 거는 용도 (`deep=1` 그대로 써야 합니다) |
+| `GET /ex/info` 의 `send` | 경로별 `status`, `last_delivered_at_ms`(마지막으로 확인된 전송), `consecutive_timeouts`·`consecutive_failures`, `last_error`, 그리고 `queue_length` |
+| `GET /ex/reply/{id}`, `WS /ex/ws` | 요청 하나의 결과(`delivered`·`timeout`·`failed`)와 `error` |
+| `GET /ex/logs?since=` | 최근 로그. `Replies:`, `SenderState:`, `KakaoState:`, `SenderAutoRefresh:` 로 시작하는 줄 |
+
+`degraded` 는 확인된 전송 없이 `timeout`·`failed` 가 `IRIS_REPLY_DEGRADED_AFTER`(기본 3)번 이어졌다는 뜻이고, 확인된
+전송이 하나 생기면 `ok` 로 돌아옵니다. 보내는 것이 없으면 상태도 바뀌지 않으므로 조용한 시간의 `ok` 는 "잘 나간다"는
+뜻이 아닙니다 — `last_delivered_at_ms` 를 같이 보세요.
+
+**Iris-EX 가 저절로 하는 일** — 텍스트 답장에 쓰는 referer·recipient_id 를 다시 읽습니다
+([구조](docs/ARCHITECTURE.md#답장에-쓰는-값-다시-읽기)).
+
+- 텍스트 답장마다 referer 가 든 설정 파일의 mtime·크기를 보고, 바뀌었으면 다시 읽습니다
+- 텍스트 답장 직전에 카카오톡 프로세스의 시작 시각을 보고, 다시 떴으면 다시 읽습니다
+- `IRIS_EX_KAKAO_POLL_MS`(기본 30초)마다 카카오톡 버전·업데이트 시각·프로세스·설정 파일 mtime 을 기록하고, 바뀌면 다시 읽습니다
+- 큐에서 꺼내 보내기 시작한 텍스트가 `timeout`·`failed` 로 끝나면 다시 읽습니다 (30초에 한 번까지). 큐에서 나가지도 못한
+  `timeout`, 숫자가 아닌 방, 미디어는 해당하지 않습니다
+- 이 모든 일을 `<작업 폴더>/logs/iris.log` 와 `/ex/logs` 에 남깁니다
+
+하지 않는 일: 실패한 답장을 다시 보내지 않고, 카카오톡이나 데몬을 다시 시작하지 않습니다. 다시 읽기만으로 텍스트가
+다시 나가는지는 아직 확인되지 않았습니다.
+
+**조용히 멈췄을 때 볼 것**
+
+1. `send.text.status` 와 `send.media.status` 를 비교합니다. 텍스트만 `degraded` 이고 사진·수신은 괜찮으면 알림 답장
+   경로의 문제입니다. `error` 가 `not sent within …s (send queue stuck?)` 이면 보내기 전에 큐에서 막힌 것입니다(`queue_length`).
+2. `send.text.last_error` 가 `startService returned null …`·`startService refused …` 면 안드로이드가 카카오톡의 알림 답장
+   서비스를 거절한 것입니다. `no matching message in the chat within …s of sending` 이면 거절 없이 보냈는데 방에 봇
+   메시지가 생기지 않은 것입니다 — 조용히 버려졌거나, 카카오톡이 행을 늦게·다르게 저장한 경우입니다.
+3. `/ex/info` 에서 다시 읽기가 돌았는지(`sender_auto_refresh.triggered`·`last_at_ms`), 값이 실제로 바뀌었는지
+   (`sender.referer_changes`·`recipient_id_changes`), 읽다 실패하는지(`sender.read_failures`·`last_error`), 카카오톡이
+   업데이트되거나 다시 떴는지(`kakao.changes`·`last_change`) 봅니다.
+4. `POST /ex/sender/refresh` 로 바로 다시 읽게 한 뒤 텍스트 한 건을 보내 `GET /ex/reply/{id}` 가 `delivered` 인지 봅니다.
+5. 그래도 이어지면 데몬을 다시 시작합니다(`iris_control stop` → `start`). `/process-command` 의 `restart` 는 HTTP 서버만
+   다시 열고 `sender` 는 다시 읽지 않습니다. 데몬을 다시 시작하면 `send` 수치와 `ex_request_id` 는 처음부터 다시 셉니다.
+6. 이슈로 알려 주실 때는 그 시각 전후의 `/ex/logs`(또는 `iris.log`)와 `/ex/info` 의 `send`·`sender`·`kakao`·
+   `sender_auto_refresh` 를 붙여 주세요. 방 ID, `bot_id`, `recipient_id` 는 가려 주세요.
 
 ## 문서
 
@@ -128,6 +183,7 @@ upstream 의 환경변수(`IRIS_CONFIG_PATH`, `IRIS_WORK_DIR`, `KAKAOTALK_APP_UI
 - [구조](docs/ARCHITECTURE.md) — Iris 가 메시지를 읽고 보내는 방법, 각 파일이 하는 일
 - [보안](docs/SECURITY.md) — 무엇을 막고 무엇은 막지 못하는지, 권장 배치
 - [upstream 따라가기](docs/UPSTREAM.md) — 합치는 규칙과 연결 지점 목록
+- [기기 검증](docs/VERIFICATION.md) — 무엇을 어디서 확인했고 무엇이 아직 확인되지 않았는지
 - [로드맵](docs/ROADMAP.md) — 다음에 할 일
 - [upstream README 사본](docs/upstream/README.md)
 - [기여하기](CONTRIBUTING.md) · [보안 정책·취약점 제보](SECURITY.md) · [운영 방식](GOVERNANCE.md) · [행동 강령](CODE_OF_CONDUCT.md)

@@ -373,7 +373,8 @@ KakaoTalk 로그인 세션 토큰을 돌려줍니다. 카카오링크 전송 등
 `send`)이면 `503` 과 `degraded`, 아니면 `200 ok`. 붙이지 않은 기본 응답은 그대로입니다. 감시 도구가
 "프로세스는 살아 있는데 메시지가 안 나가는" 상태를 잡게 하려는 것입니다. `/healthz` 는 인증 없이 열려 있으므로
 `?deep=1` 도 토큰 없이 답합니다 — 드러나는 것은 `ok`/`degraded` 한 단어뿐이고, 이유·수치·방 정보는
-토큰이 필요한 `/ex/info` 에만 있습니다.
+토큰이 필요한 `/ex/info` 에만 있습니다. 값은 정확히 `1` 이어야 합니다(`deep=true` 는 기본 응답).
+`degraded` 일 때 무엇을 볼지는 [README 의 "답장이 안 나갈 때"](../README.md#답장이-안-나갈-때).
 
 ### `GET /ex/info` `[EX]`
 
@@ -410,7 +411,8 @@ KakaoTalk 로그인 세션 토큰을 돌려줍니다. 카카오링크 전송 등
 
 `send` `[EX]` 는 [`/reply`](#post-reply--메시지-보내기) 의 보내는 길(텍스트는 알림 답장, 미디어는 공유 인텐트)별
 상태입니다. 확인된 전송(`delivered`) 없이 `timeout`·`failed` 가 `degraded_after`(`IRIS_REPLY_DEGRADED_AFTER`)번
-이어지면 `degraded` 가 되고, 확인된 전송이 하나 생기면 `ok` 로 돌아갑니다. 데몬이 시작된 뒤의 값입니다.
+이어지면 `degraded` 가 되고, 확인된 전송이 하나 생기면(`late` 포함) `ok` 로 돌아갑니다. 큐에서 나가지 못한 `timeout` 도
+셉니다. 보내는 것이 없으면 바뀌지 않으므로 `last_delivered_at_ms` 를 같이 보세요. 데몬이 시작된 뒤의 값입니다.
 
 기능별 구역은 각 기능이 따로 등록합니다(`ex/ExInfoSections.kt`). 구역 하나를 만들다 실패하면 그 구역만
 `{"error":"…"}` 가 됩니다.
@@ -440,7 +442,7 @@ Iris-EX 는 텍스트 답장마다 referer 파일의 mtime·크기를 확인해 
 | `min_interval_ms` | 최소 간격 (30000) |
 | `triggered`, `last_at_ms`, `last_reason` | 저절로 다시 읽은 횟수, 마지막 시각과 이유 |
 | `skipped`, `last_skipped_at_ms` | 30초 안이라 건너뛴 횟수와 마지막 시각 |
-| `failures`, `last_error` | 다시 읽다 예외가 난 횟수와 마지막 예외 |
+| `failures`, `last_error` | 다시 읽다 예외가 난 횟수와 마지막 예외. referer 를 읽지 못한 것은 예외가 아니라 `sender.read_failures` 에 셉니다 |
 
 **`kakao`** — 카카오톡 쪽 상태. 30초마다(`IRIS_EX_KAKAO_POLL_MS`) 확인하고, 텍스트 답장 직전에도 카카오톡
 프로세스의 시작 시각이 그대로인지 봅니다. 무엇이든 바뀌면 로그에 `KakaoState: changed [...]` 를 남기고
@@ -472,7 +474,7 @@ Iris-EX 는 텍스트 답장마다 referer 파일의 mtime·크기를 확인해 
 ```
 
 줄은 [로그 파일](#로그)과 같은 규칙으로 걸러져 있습니다. upstream 의 `/process-status` 의 `logs` 는 걸러지지 않은
-메모리 로그 그대로입니다.
+메모리 로그 그대로입니다 — upstream 이 기동 때 찍는 referer(`NotificationReferer extracted: …`, `referer=…`)도 버퍼에 남아 있는 동안은 그대로 나옵니다.
 
 ### `POST /ex/sender/refresh` `[EX]`
 
@@ -496,7 +498,7 @@ referer 와 recipient_id 를 지금 다시 읽고, 위 `sender` 구역과 같은
 - **referer 같은 비밀 값은 언제나** `<redacted sha256:…>` 로 바뀝니다.
 - **메시지 본문은 기본으로 뺍니다.** webhook 로그(`JSON Data being sent:`, `HTTP Response Body:`)는 줄 전체를
   (본문이 여러 줄이면 이어지는 줄도 `<omitted body line>` 으로),
-  다른 줄의 JSON `msg`·`message`·`attachment`·`supplement`·`data` 값은 `<omitted>` 로 바꿉니다.
+  다른 줄의 JSON `msg`·`message`·`attachment`·`supplement`·`reply_message`·`data` 값은 `<omitted>` 로 바꿉니다.
   `IRIS_EX_LOG_BODIES=on` 일 때만 남깁니다.
 
 파일과 폴더는 소유자(root)만 읽을 수 있습니다(0600·0700). 설정: `IRIS_EX_LOG=off`(파일을 쓰지 않음),

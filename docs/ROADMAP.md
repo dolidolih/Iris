@@ -65,10 +65,13 @@
   - [x] 보낸 텍스트 답장이 `timeout`·`failed` 면 저절로 다시 읽기(`reply:timeout`, 30초에 한 번, `/ex/info` 의
         `sender_auto_refresh`). **기기 검증 안 됨** ([VERIFICATION](VERIFICATION.md#확인되지-않은-텍스트-답장-뒤-저절로-다시-읽기--기기-검증-안-됨))
   - [ ] 진짜 장애에서: 다시 읽기만으로 텍스트가 다시 나가는지. 안 나가면 파일에 없는 값(메모리에만 있는 referer)을 의심
-- [x] 카카오톡 상태 기록: 버전·업데이트 시각·프로세스 시작 시각·referer 파일 mtime (`/ex/info` 의 `kakao`), 바뀌면 로그와 다시 읽기
-- [x] 남는 로그: 크기 제한·회전 파일, `GET /ex/logs?since=`, 요청 ID, 기동 스크립트 출력을 `/dev/null` 대신 파일로
+- [x] 카카오톡 상태 기록: 버전·업데이트 시각·프로세스 시작 시각·referer 파일 mtime (`/ex/info` 의 `kakao`), 바뀌면 로그와 다시 읽기.
+      **기기 검증 안 됨** ([VERIFICATION](VERIFICATION.md#답장-진단--기기-검증-안-됨))
+- [x] 남는 로그: 크기 제한·회전 파일, `GET /ex/logs?since=`, 요청 ID, 기동 스크립트 출력을 `/dev/null` 대신 파일로.
+      **기기 검증 안 됨** ([VERIFICATION](VERIFICATION.md#답장-진단--기기-검증-안-됨))
 - [ ] 지표: `/ex/metrics` (감지 지연 분포, 큐 길이, 폐기 수, 복호화 실패 수)
 - [x] 로그에서 메시지 본문 빼는 옵션 (webhook 전송 로그) — 기본으로 뺌, `IRIS_EX_LOG_BODIES=on` 일 때만 남김
+- [x] 운영 안내: 답장이 조용히 멈췄을 때 알아채는 법과 볼 것 ([README](../README.md#답장이-안-나갈-때))
 - [ ] 권한이 나뉜 토큰: 읽기 전용 / 전송 가능 / 관리
 - [ ] webhook 재시도와 서명(HMAC)
 - [ ] 카카오톡 로그인 상태·세션 만료 감지 (`/ex/info` 에 표시, 이벤트로 알림)

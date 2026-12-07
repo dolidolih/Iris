@@ -17,7 +17,8 @@ upstream Iris 는 인증 없이 `0.0.0.0:3000` 에 엽니다.
 
 ## Iris-EX 가 막는 것
 
-- **토큰 인증.** `/healthz` 를 뺀 모든 HTTP·WebSocket 경로에 토큰이 필요합니다. 비교는 상수 시간으로 하고,
+- **토큰 인증.** `/healthz` 를 뺀 모든 HTTP·WebSocket 경로에 토큰이 필요합니다. `/healthz` 는 `ok` 만,
+  `/healthz?deep=1` 은 `ok`·`degraded` 한 단어만 돌려줍니다(이유·수치·방 정보는 토큰이 필요한 `/ex/info` 에만). 비교는 상수 시간으로 하고,
   토큰은 로그에 남기지 않습니다. 토큰을 준비하지 못하면 열지 않고 모두 거절합니다.
 - **`/query` 읽기 전용.** 기본은 `SELECT` 계열만 받습니다. 문자열·주석을 걷어낸 뒤 첫 키워드로 판정하고,
   `WITH` 뒤의 `INSERT/UPDATE/DELETE/REPLACE INTO` 도 막습니다.
@@ -26,7 +27,8 @@ upstream Iris 는 인증 없이 `0.0.0.0:3000` 에 엽니다.
 - **바인드 주소.** `IRIS_BIND_HOST` 로 듣는 주소를 정합니다.
 - **로그 가리기.** 로그 파일·`iris.out`·`/ex/logs` 에서 답장 referer 는 해시로 바뀌고, 메시지 본문은 기본으로
   빠집니다(`IRIS_EX_LOG_BODIES=on` 일 때만 남김). 로그 파일과 폴더는 소유자만 읽을 수 있습니다
-  ([로그](API.md#로그)). `/ex/info` 도 referer 는 해시만 보여 줍니다.
+  ([로그](API.md#로그)). `/ex/info` 도 referer 는 해시만 보여 줍니다. `/reply` 결과 추적은 본문을 비교에만 쓰고
+  응답·이벤트·로그에 내보내지 않습니다.
 
 ## 막지 못하는 것
 
@@ -37,8 +39,11 @@ upstream Iris 는 인증 없이 `0.0.0.0:3000` 에 엽니다.
 - **자체 서명 인증서는 지문을 고정해야 의미가 있습니다.** 클라이언트가 인증서 검증을 그냥 끄면 중간자
   공격을 막지 못합니다. `/ex/info` 의 `fingerprint_sha256` 을 클라이언트에 고정하세요.
 - **메모리 로그에는 메시지 내용이 들어갑니다.** webhook 을 쓰면 upstream 코드가 보낸 JSON 을 로그에 남기고,
-  `/process-status` 가 그 로그(걸러지지 않은 upstream 메모리 로그)와 최근 메시지 50개를 돌려줍니다. 인증된 사용자만 볼 수 있지만, 화면을
+  `/process-status` 가 그 로그(걸러지지 않은 upstream 메모리 로그)와 최근 메시지 50개를 돌려줍니다. upstream 이 기동 때
+  찍는 referer 도 이 메모리 로그에는 그대로 남습니다. 인증된 사용자만 볼 수 있지만, 화면을
   공유하거나 로그를 붙여 넣을 때 주의하세요.
+- **걸러진 로그에도 방 ID 와 시각은 남습니다.** `logs/iris.log`·`iris.out`·`/ex/logs`, `/ex/reply/{id}`·`/ex/ws`
+  (`room`), `/ex/info`(`bot_id`, `sender.recipient_id`, 카카오톡 프로세스 정보)를 이슈에 붙일 때는 방 ID·계정 ID 를 가리세요.
 - **평문으로 연 대시보드의 로그인 쿠키.** 쿠키는 포트를 구분하지 않으므로, 평문 HTTP 로 대시보드에 로그인하면
   같은 호스트의 다른 HTTP 서비스에도 쿠키(토큰)가 전송됩니다. 대시보드를 밖에서 쓸 때는 `IRIS_TLS=on` 으로 열고
   `IRIS_TLS_PLAIN_PORT` 는 로컬 연결용으로만 쓰세요.
