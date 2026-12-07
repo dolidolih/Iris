@@ -1,0 +1,8 @@
+# Codacy 설정.
+# - tools/fixture/: 실기 검증 도구(가짜 카카오톡 DB, 검증 스크립트). 앱(APK)에 들어가지 않고 사람이 테스트 서버에서만 돌립니다.
+#   자체 서명 인증서에 접속하려고 TLS 검증을 일부러 끄고, 명령줄 인자로 받은 경로를 쓰므로 Codacy 가 계속 경고합니다.
+#   데몬 코드(app/) 분석에는 영향이 없습니다. CodeQL 은 이 폴더도 계속 검사합니다.
+# - .github/assets/src/: README 배너를 그리는 로컬 스크립트와 HTML.
+exclude_paths:
+  - 'tools/fixture/**'
+  - '.github/assets/src/**'
