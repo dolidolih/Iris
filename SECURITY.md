@@ -6,7 +6,7 @@ Iris-EX 는 로그인된 카카오톡 계정의 대화 전체와 세션 토큰�
 
 ## 지원 버전
 
-아직 정식 릴리스 전(0.1, 개발 중)입니다. 보안 수정은 **`main` 브랜치의 최신 커밋**에 넣고, 릴리스가 나온 뒤에는
+첫 릴리스 0.1.0 은 미리 보기(pre-release)입니다. 보안 수정은 **`main` 브랜치의 최신 커밋**과
 **가장 최근 `ex-v*` 릴리스**에만 제공합니다. 이전 릴리스에 따로 수정본을 내지 않습니다.
 
 ## 취약점 제보
@@ -63,6 +63,6 @@ gh attestation verify Iris-EX.apk -R delivery-junior/Iris-EX
 **English**: Please report vulnerabilities privately via
 [GitHub private vulnerability reporting](https://github.com/delivery-junior/Iris-EX/security/advisories/new),
 not in public issues — including issues in code inherited from upstream dolidolih/Iris when they affect Iris-EX users.
-The project is pre-release: fixes land on `main` and, once releases exist, in the latest `ex-v*` release only.
+The first release, 0.1.0, is a pre-release. Fixes land on `main` and in the latest `ex-v*` release only.
 We acknowledge reports within 14 days, fix confirmed medium-or-higher issues within 60 days, and publish a GitHub
 Security Advisory after the fix is out. The threat model is in [docs/SECURITY.md](./docs/SECURITY.md).

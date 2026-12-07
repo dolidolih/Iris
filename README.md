@@ -26,7 +26,8 @@
 > every route, a read-only `/query` by default, optional HTTPS/WSS, and a rewritten dashboard. Upstream changes
 > are merged daily by an automated pull request. Documentation is in Korean; issues in English are welcome.
 
-**상태: 0.1 (개발 중).** 단위 테스트와 APK 빌드는 CI 에서 확인합니다. 실시간 감지·인증·TLS·대시보드는
+**상태: 0.1.0 미리 보기(pre-release, 2026-12-07).** [Releases](https://github.com/delivery-junior/Iris-EX/releases/tag/ex-v0.1.0)
+에서 `Iris-EX.apk` 를 받을 수 있습니다. 단위 테스트와 APK 빌드는 CI 에서 확인합니다. 실시간 감지·인증·TLS·대시보드는
 redroid 14 (x86_64) 에서 가짜 카카오톡 데이터로 확인했습니다 ([기기 검증](docs/VERIFICATION.md)). 로그인한 진짜
 카카오톡, ARM64, 실제 기기에서의 확인은 아직 남아 있습니다 — 진행 상황은 [ROADMAP](docs/ROADMAP.md) 에 적습니다.
 
@@ -54,7 +55,10 @@ upstream 에서 관리하고 대부분 실제 기기가 있어야 돌아서 넣�
 Iris 를 이미 쓰고 있다면 APK 만 바꾸면 됩니다.
 
 ```bash
-# 1. APK 를 기기에 올립니다 (Releases 의 Iris-EX.apk)
+# 1. APK 를 받아 확인하고 기기에 올립니다
+curl -LO https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.1.0/Iris-EX.apk
+curl -LO https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.1.0/Iris-EX.apk.SHA256
+sha256sum -c Iris-EX.apk.SHA256        # 출처 증명 확인법은 SECURITY.md 의 "배포본 검증"
 adb push Iris-EX.apk /data/local/tmp/Iris.apk
 
 # 2. 실행합니다 (root 필요)
