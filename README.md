@@ -56,10 +56,10 @@ Iris 를 이미 쓰고 있다면 APK 만 바꾸면 됩니다.
 
 ```bash
 # 1. APK 를 받아 확인하고 기기에 올립니다
-curl -LO https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.1.0/Iris-EX.apk
-curl -LO https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.1.0/Iris-EX.apk.SHA256
-sha256sum -c Iris-EX.apk.SHA256        # 출처 증명 확인법은 SECURITY.md 의 "배포본 검증"
-adb push Iris-EX.apk /data/local/tmp/Iris.apk
+#    체크섬이 맞을 때만 올립니다 (출처 증명 확인법은 SECURITY.md 의 "배포본 검증")
+curl -fLO https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.1.0/Iris-EX.apk
+curl -fLO https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.1.0/Iris-EX.apk.SHA256
+sha256sum -c Iris-EX.apk.SHA256 && adb push Iris-EX.apk /data/local/tmp/Iris.apk
 
 # 2. 실행합니다 (root 필요)
 adb shell "su root sh -c 'CLASSPATH=/data/local/tmp/Iris.apk app_process / party.qwer.iris.Main > /dev/null 2>&1 &'"
