@@ -12,7 +12,10 @@
    [create-node-iris-app](https://github.com/delivery-junior/create-node-iris-app) 입니다. Iris-EX 의 새 기능
    (토큰, WSS, 방 관리)을 가장 먼저 지원합니다.
 
-## 0.1 — 기반 (진행 중)
+## 0.1 — 기반
+
+[0.1.0](https://github.com/delivery-junior/Iris-EX/releases/tag/ex-v0.1.0) 을 2026-12-07 에 **미리 보기(pre-release)** 로
+냈습니다. 아래 기기 검증의 남은 항목(진짜 카카오톡)이 끝나면 정식 릴리스로 표시합니다.
 
 - [x] upstream 을 따라가는 구조: `ex/` 분리, 연결 지점 목록, 매일 동기화 PR ([UPSTREAM](UPSTREAM.md))
 - [x] 토큰 인증, `/query` 읽기 전용, 바인드 주소
@@ -20,10 +23,10 @@
 - [x] HTTPS/WSS: PEM 인증서 또는 자체 서명 인증서, 지문 공개
 - [x] 새 대시보드
 - [x] 문서: README, API 레퍼런스, 구조, 보안
-- [x] CI: 단위 테스트 + APK 빌드, 태그 릴리스
+- [x] CI: 단위 테스트 + APK 빌드, 태그 릴리스 (체크섬 + SLSA 빌드 출처 증명)
 - [x] ex/ 코드 커버리지 측정(JaCoCo → Codecov)과 하한, CodeQL, OpenSSF Scorecard, Dependabot
 - [ ] **기기 검증** — 아래 표. redroid(x86_64)에서 가짜 데이터로 확인할 수 있는 것은 끝났고,
-      진짜 카카오톡이 있어야 하는 것이 남았습니다. 이게 끝나야 0.1 을 릴리스합니다.
+      진짜 카카오톡이 있어야 하는 것이 남았습니다. 이게 끝나야 0.1 을 정식 릴리스로 표시합니다.
 
 ### 기기 검증
 
