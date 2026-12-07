@@ -16,7 +16,7 @@ Iris-EX 가 여는 HTTP·WebSocket 인터페이스 전체입니다. `[EX]` 표�
 | 분류 | 엔드포인트 |
 |---|---|
 | 이벤트 | [`WS /ws`](#ws-ws--새-메시지-받기), [webhook](#webhook) |
-| 보내기 | [`POST /reply`](#post-reply--메시지-보내기) |
+| 보내기 | [`POST /reply`](#post-reply--메시지-보내기), [`GET /ex/reply/{id}`](#get-exreplyid-ex--보낸-결과), [`WS /ex/ws`](#ws-exws-ex--보낸-결과-이벤트) |
 | 방·사람 | [`GET /rooms`](#get-rooms), [`GET /room/{id}`](#get-roomid), [`/room/{id}/members`](#get-roomidmembers), [`/room/{id}/links`](#get-roomidlinks), [`GET /user/{id}`](#get-userid) |
 | 메시지 조회 | [`GET /chat/{room}/messages`](#get-chatroommessages), [`GET /chat/{id}`](#get-chatid), [`/chat/{id}/deleted`](#get-chatiddeleted), [`/chat/{id}/prev/{n}`](#get-chatidprevn--nextn), [`GET /reactions/{id}`](#get-reactionsid), [`POST /search`](#post-search) |
 | DB | [`POST /query`](#post-query), [`POST /decrypt`](#post-decrypt), [`DELETE /chat/logs`](#delete-chatlogs) |
@@ -104,11 +104,64 @@ Iris-EX 가 여는 HTTP·WebSocket 인터페이스 전체입니다. `[EX]` 표�
 | `image_multiple` | 위 항목의 배열 |
 | `video` `audio` `file` `media` | `{"name":"파일명.확장자","b64":"…"}` 하나 |
 
-응답: `{"success":true,"message":"Enqueued"}`.
+응답: `{"success":true,"message":"Enqueued","ex_request_id":"5f0c…"}`. `ex_request_id` `[EX]` 는 Iris-EX 가
+더한 필드이고, 나머지는 upstream 과 같습니다 (필드를 하나 더 받아도 기존 클라이언트는 그대로 동작합니다).
 
 **"Enqueued" 는 전송 완료가 아닙니다.** 요청은 큐에 들어가 `message_send_rate`(기본 50ms) 간격으로 하나씩
-나갑니다. KakaoTalk 이 실제로 보냈는지는 `/ws` 로 돌아오는 봇 자신의 메시지(`current_user`)로 확인합니다.
-`room` 이 숫자가 아니면 조용히 버려집니다.
+나갑니다. 실제로 방에 나갔는지는 `ex_request_id` 로 [`GET /ex/reply/{id}`](#get-exreplyid-ex--보낸-결과) 를
+조회하거나 [`WS /ex/ws`](#ws-exws-ex--보낸-결과-이벤트) 로 받습니다.
+`room` 이 숫자가 아니면 upstream 은 조용히 버립니다 — Iris-EX 는 그 요청을 바로 `failed` 로 적습니다.
+
+### `GET /ex/reply/{id}` `[EX]` — 보낸 결과
+
+```jsonc
+{ "id": "5f0c…", "type": "text", "room": "18400000000000001",
+  "state": "delivered",                 // pending | delivered | timeout | failed
+  "requested_at_ms": 1796551234000,
+  "attempted_at_ms": 1796551234050,     // 큐에서 꺼내 보내기 시작한 시각 (아직이면 없음)
+  "resolved_at_ms": 1796551234400,      // 결과가 난 시각
+  "log_id": "3712345678901234567",      // delivered: 확인된 봇 메시지의 ID (/chat/{id} 에 쓰는 값)
+  "late": true,                         // timeout 뒤에 도착해 delivered 가 됨 (그때만)
+  "error": "…" }                        // timeout·failed 의 이유
+```
+
+값이 없는 필드는 빠집니다. 모르는 ID 는 `404 {"status":false,"message":"unknown or expired request id"}` —
+잘못된 ID, 결과가 난 지 10분이 지나 잊은 ID, 데몬이 다시 뜨기 전의 ID 가 모두 여기에 해당합니다.
+
+**판정.** KakaoTalk 은 보낸 메시지를 자기 DB 에 봇 자신의 행으로 남깁니다. DB 감시가 읽는 새 행 가운데
+아래를 모두 만족하는 것이 있으면 `delivered` 입니다 (`/config/types` 필터와 상관없이 봅니다).
+
+- 봇 자신의 행: `v.isMine` 이 `true` 이거나 `user_id` 가 봇 계정 ID
+- 같은 `chat_id`, `created_at` 이 큐에서 꺼내 보내기 시작한 시각(1초 단위) 이후. 아직 보내지 않은 요청은
+  같은 내용의 행이 생겨도(예: 봇 계정으로 직접 보낸 같은 말) 확인하지 않습니다
+- 텍스트: 복호화한 본문이 보낸 본문과 같음 (줄바꿈 `\r\n`→`\n`, 앞뒤 공백 무시). 긴 메시지는 앞부분만 저장되므로,
+  저장된 본문이 100자 이상이고 보낸 본문의 앞부분이면 같은 것으로 봅니다
+- 사진(`image`·`image_multiple`): 사진 종류의 행 (type 2·11·18·27, 오픈채팅 비트 무시).
+  `video`·`audio`·`file`·`media`: 텍스트가 아닌 행
+
+큐는 차례대로 나가므로, 같은 방에 같은 내용을 여러 번 보내면 오래된 요청부터 짝을 짓습니다. 큐에서 오래 기다려
+`timeout` 이 된 요청도 나중에 나가면 그 요청에 묶입니다. 전송 루프를 멈추거나 다시 세울 때의 취소는 실패로 세지 않습니다.
+
+| 상태 | 언제 |
+|---|---|
+| `pending` | 기다리는 중 |
+| `delivered` | 위 조건의 행이 생김 |
+| `timeout` | 전송을 시작하고 `IRIS_REPLY_CONFIRM_S`(기본 10초) 안에 행이 생기지 않음, 또는 큐에서 `IRIS_REPLY_QUEUE_TIMEOUT_S`(기본 60초) 안에 전송이 시작되지 않음. 그 뒤에라도 행이 생기면 `delivered` + `late` 로 바뀝니다 |
+| `failed` | 보내다 예외가 남, 안드로이드가 알림 답장 서비스를 거절함(`startService` 가 `null`·`"!"`·`"!!"`·`"?"` 를 돌려줌 — 예외가 나지 않는 거절), 또는 `room` 이 숫자가 아님 |
+
+본문은 메모리에서 비교에만 쓰고 응답·이벤트·로그에 내보내지 않습니다. 요청은 최대 1000개, 결과가 난 뒤 10분까지 기억합니다.
+
+### `WS /ex/ws` `[EX]` — 보낸 결과 이벤트
+
+결과가 날 때마다(`delivered`·`timeout`·`failed`) 프레임이 하나씩 옵니다. upstream `/ws` 의 형식
+(`{msg, room, sender, json}`)을 깨지 않으려고 따로 연 경로입니다. 토큰은 다른 경로와 같습니다.
+
+```json
+{ "ex_event": "reply", "reply": { "id": "5f0c…", "type": "text", "room": "…", "state": "timeout", "…": "위와 같음" } }
+```
+
+`ex_event` 로 종류를 나눕니다(지금은 `reply` 하나). 연결이 끊긴 동안의 결과는 다시 보내지 않으므로
+필요하면 `GET /ex/reply/{id}` 로 확인합니다.
 
 ---
 
@@ -313,6 +366,12 @@ KakaoTalk 로그인 세션 토큰을 돌려줍니다. 카카오링크 전송 등
 
 인증 없이 `ok` 만 돌려줍니다. 살아 있는지 확인하는 용도입니다.
 
+`?deep=1` 을 붙이면 보내는 길도 봅니다: 텍스트·미디어 중 하나라도 `degraded`([`/ex/info`](#get-exinfo-ex) 의
+`send`)이면 `503` 과 `degraded`, 아니면 `200 ok`. 붙이지 않은 기본 응답은 그대로입니다. 감시 도구가
+"프로세스는 살아 있는데 메시지가 안 나가는" 상태를 잡게 하려는 것입니다. `/healthz` 는 인증 없이 열려 있으므로
+`?deep=1` 도 토큰 없이 답합니다 — 드러나는 것은 `ok`/`degraded` 한 단어뿐이고, 이유·수치·방 정보는
+토큰이 필요한 `/ex/info` 에만 있습니다.
+
 ### `GET /ex/info` `[EX]`
 
 ```jsonc
@@ -325,10 +384,25 @@ KakaoTalk 로그인 세션 토큰을 돌려줍니다. 카카오링크 전송 등
                 "effective_poll_ms": 1000,                  // 지금 실제로 쓰는 폴링 간격
                 "watched_dir": "/data/data/com.kakao.talk/databases",
                 "events": 1820, "pokes": 904, "last_event_at_ms": 1796551234567 },
-  "query_write_enabled": false }
+  "query_write_enabled": false,
+  "send": { "confirm_timeout_ms": 10000, "queue_timeout_ms": 60000, "degraded_after": 3,
+            "queue_length": 0,                              // Replier 큐에 남은 요청 (텍스트·미디어 공용)
+            "text":  { "status": "ok",                      // ok | degraded
+                       "pending": 0,                        // 결과를 기다리는 요청
+                       "last_delivered_at_ms": 1796551234400,
+                       "consecutive_timeouts": 0, "consecutive_failures": 0,
+                       "delivered": 812, "timeouts": 1, "failures": 0,
+                       "last_error": "…", "last_error_at_ms": 1796550000000 },
+            "media": { "status": "ok", "pending": 0, "consecutive_timeouts": 0, "consecutive_failures": 0,
+                       "delivered": 12, "timeouts": 0, "failures": 0 },
+            "unattributed_failures": 0 } }                   // 어느 전송인지 모르는 실패 (전송 시작 전의 예외)
 ```
 
 `events` 는 받은 파일 변경 알림 수, `pokes` 는 그 때문에 실제로 DB 를 확인한 횟수입니다.
+
+`send` `[EX]` 는 [`/reply`](#post-reply--메시지-보내기) 의 보내는 길(텍스트는 알림 답장, 미디어는 공유 인텐트)별
+상태입니다. 확인된 전송(`delivered`) 없이 `timeout`·`failed` 가 `degraded_after`(`IRIS_REPLY_DEGRADED_AFTER`)번
+이어지면 `degraded` 가 되고, 확인된 전송이 하나 생기면 `ok` 로 돌아갑니다. 데몬이 시작된 뒤의 값입니다.
 
 ### `GET /process-status`
 

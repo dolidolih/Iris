@@ -31,6 +31,14 @@ upstream 파일에서 고친 곳 전부입니다. 충돌이 나면 이 표대로
 | `IrisServer.kt` | `routing {` 첫 줄 | `ex.ExServer.routes(this)` |
 | `IrisServer.kt` | `/dashboard` 의 `get` | `ex.ExServer.dashboardHtml()` 을 응답, upstream 화면은 `get("classic")` 으로 |
 | `IrisServer.kt` | `queryOne()` | `ex.QueryGuard.check(sql)` |
+| `IrisServer.kt` | `post("/reply")` 의 `val roomId = req.room` 다음 | `val exReply = ex.Replies.begin(req.type, roomId, req.data)` |
+| `IrisServer.kt` | `post("/reply")` 의 마지막 응답 | `ApiResponse(success = true, message = "Enqueued")` 대신 `ex.Replies.accepted(exReply)` (같은 본문 + `ex_request_id`) |
+| `Replier.kt` | 전송 루프의 `request.send()` 앞 | `ex.Replies.beforeSend()` |
+| `Replier.kt` | 전송 루프의 `catch` (stderr 출력 다음) | `ex.Replies.sendFailed(e)` |
+| `Replier.kt` | `sendMessageInternal()` 첫 줄 | `ex.Replies.textAttempt(chatId, msg)` |
+| `Replier.kt` | `sendMediaInternal()` 첫 줄 | `ex.Replies.mediaAttempt(room)` |
+| `AndroidHiddenApi.kt` | `getStartServiceMethod()` 의 두 `method.invoke(…)` 의 닫는 괄호 | `).also { ex.Replies.serviceResult(it) }` — 버리던 `ComponentName` 으로 거절(null·`"!"`·`"!!"`·`"?"`)을 기록 |
+| `ObserverHelper.kt` | `checkChange()` 의 브로드캐스트 필터(`val filter = …`) 앞 | `ex.Replies.observe(cursor, columnNames)` — 필터와 상관없이 봇 자신의 행을 확인 |
 | `app/build.gradle.kts` | `plugins { }` 블록 다음 (기존 줄은 건드리지 않고 한 줄만 추가) | `apply(from = "../gradle/ex-coverage.gradle.kts")` — 테스트 전용 의존성(`ktor-server-test-host`), 단위 테스트 환경(android.jar 스텁 기본값, 테스트용 작업 폴더·`assets/`), ex/ JaCoCo 커버리지 작업. 내용은 전부 `gradle/ex-coverage.gradle.kts`(우리 파일)에 있고 `gradle/libs.versions.toml` 은 고치지 않음 |
 
 확인: `git diff upstream/main -- app/src/main/java/party/qwer/iris ':!app/src/main/java/party/qwer/iris/ex' app/build.gradle.kts build.gradle.kts gradle/libs.versions.toml`

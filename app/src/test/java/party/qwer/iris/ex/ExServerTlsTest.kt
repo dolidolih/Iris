@@ -6,6 +6,7 @@ import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.routing.routing
+import io.ktor.server.websocket.WebSockets
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,6 +45,7 @@ class ExServerTlsTest {
         )
         val server = embeddedServer(Netty, configure = { ExServer.configureEngine(this, port, deps) }) {
             install(ContentNegotiation) { json() }
+            install(WebSockets)
             ExServer.install(this, deps)
             routing { ExServer.routes(this, deps) }
         }

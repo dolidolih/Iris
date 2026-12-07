@@ -112,7 +112,7 @@ class AndroidHiddenApi {
                 return { intent ->
                     method.invoke(
                         activityManager, null, intent, null, false, callingPackageName, null, currentUserId
-                    )
+                    ).also { party.qwer.iris.ex.Replies.serviceResult(it) } // [EX] 거절(null·"!"·"!!"·"?")을 실패로 기록
                 }
             } catch (_: Exception) {
             }
@@ -133,7 +133,7 @@ class AndroidHiddenApi {
                 return { intent ->
                     method.invoke(
                         activityManager, null, intent, null, false, callingPackageName, currentUserId
-                    )
+                    ).also { party.qwer.iris.ex.Replies.serviceResult(it) } // [EX] 거절(null·"!"·"!!"·"?")을 실패로 기록
                 }
             } catch (_: Exception) {
             }

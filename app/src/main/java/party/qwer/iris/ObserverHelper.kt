@@ -57,6 +57,7 @@ class ObserverHelper(
                             .takeIf { it != -1 }
                             ?.let { cursor.getString(it)?.toLongOrNull() ?: 0L } ?: 0L
 
+                        party.qwer.iris.ex.Replies.observe(cursor, columnNames) // [EX] 봇이 보낸 답장 확인 — 브로드캐스트 필터 앞
                         // origin/type 브로드캐스트 필터 (filter=null 이면 현행: SYNCMSG/MCHATLOGS 제외).
                         val filter = Configurable.broadcastTypes
                         if (!KakaoMessageType.shouldBroadcast(

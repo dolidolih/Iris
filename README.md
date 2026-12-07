@@ -44,6 +44,7 @@ upstream 에서 관리하고 대부분 실제 기기가 있어야 돌아서 넣�
 | `/query` | 임의 SQL (쓰기 포함) | 기본 읽기 전용. `IRIS_QUERY_WRITE=on` 일 때만 쓰기 |
 | 전송 구간 | 평문 HTTP/WS | `IRIS_TLS=on` 으로 HTTPS/WSS. 인증서가 없으면 자체 서명 인증서를 만들고 지문을 알려 줌 |
 | 바인드 주소 | `0.0.0.0` 고정 | `IRIS_BIND_HOST` 로 지정 |
+| 보낸 결과 | `/reply` 는 큐에 넣었다는 것만 답함. 전송 실패·서비스 거절은 stderr 에만 남음 | 요청마다 `ex_request_id`. DB 에 봇 자신의 행이 생겼는지로 `delivered`/`timeout`/`failed` 를 확인(`GET /ex/reply/{id}`), 경로별 상태를 `/ex/info` 와 `/healthz?deep=1` 로 |
 | 대시보드 | 설정 폼 | 상태·최근 메시지·설정·테스트 전송·로그·제어를 한 화면에 (외부 리소스 없음, 라이트/다크) |
 | 빌드 | 수동 릴리스 | PR·push 마다 테스트 + APK 빌드 + CodeQL, 태그로 릴리스 |
 
@@ -104,6 +105,9 @@ redroid 설치, 카카오톡 설치, 봇 프로젝트 생성까지 한 번에 �
 | `IRIS_REALTIME` | `on` | `off` 면 upstream 처럼 폴링만 사용 |
 | `IRIS_REALTIME_FALLBACK_MS` | `1000` | 파일 감시가 살아 있을 때의 안전망 폴링 간격 |
 | `IRIS_REALTIME_RECHECK_MS` | `2,5,12,30,80,200,500` | 파일이 바뀐 뒤 다시 확인하는 시점(ms). 커밋은 쓰기보다 조금 늦게 보이기 때문입니다. `off` 면 한 번만 확인 |
+| `IRIS_REPLY_CONFIRM_S` | `10` | 전송을 시작한 뒤 방에 봇의 메시지가 생기기를 기다리는 시간(초). 넘으면 `timeout` |
+| `IRIS_REPLY_QUEUE_TIMEOUT_S` | `60` | 큐에서 전송이 시작되기를 기다리는 시간(초) |
+| `IRIS_REPLY_DEGRADED_AFTER` | `3` | 확인된 전송 없이 `timeout`·`failed` 가 이만큼 이어지면 그 경로를 `degraded` 로 |
 | `IRIS_TLS` | `off` | `on` 이면 HTTPS/WSS 로 엽니다 (평문 포트는 닫힘) |
 | `IRIS_TLS_CERT`, `IRIS_TLS_KEY` | (없음) | PEM 인증서·키(PKCS#8) 경로. 없으면 자체 서명 인증서 생성 |
 | `IRIS_TLS_NAMES` | (없음) | 자체 서명 인증서에 넣을 호스트 이름/IP (쉼표 구분) |

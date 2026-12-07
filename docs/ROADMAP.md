@@ -49,8 +49,15 @@
 
 - [ ] 대시보드 화면 탭: 안드로이드 화면을 주기적으로 보여 주고(`screencap`) 터치·글자 입력을 전달.
       카카오톡 로그인을 adb·scrcpy 없이 브라우저에서 하기 위한 것 (통합 패키지의 로그인 단계)
-- [ ] 전송 결과 확인: `/reply` 에 요청 ID 를 주고, DB 에 봇 자신의 행이 생기면 "보냄"으로 표시하는 조회
-      (`GET /ex/reply/{id}`). 지금은 큐에 넣었다는 것만 알 수 있음
+- [x] 전송 결과 확인: `/reply` 응답에 `ex_request_id`, DB 에 봇 자신의 행이 생기면 `delivered`, 아니면
+      `timeout`, 예외·서비스 거절이면 `failed` (`GET /ex/reply/{id}`, `WS /ex/ws`). 보내는 길(텍스트·미디어)별
+      상태를 `/ex/info` 의 `send` 와 `/healthz?deep=1` 로. `startService` 가 돌려주는 거절 값(null·`"!"`·`"!!"`·`"?"`)도
+      실패로 셈 ([API](API.md#get-exreplyid-ex--보낸-결과)). **단위 테스트로만 확인, 기기 검증 안 됨**
+      ([VERIFICATION](VERIFICATION.md#전송-결과-확인--기기-검증-안-됨))
+  - [ ] 진짜 카카오톡에서: 봇 행의 `isMine`·`user_id`·`created_at`·본문이 판정과 맞는지, 긴 메시지의 저장 방식,
+        사진·파일 종류 번호, 알림 답장 서비스가 거절할 때 실제로 돌려주는 값
+  - [ ] upstream 에 제안: `startService` 의 `ComponentName` 을 확인해 거절을 예외로 올리기 (지금은 버림)
+  - [ ] node-iris: `reply(…, {confirm: true})` — `ex_request_id` 로 결과를 기다리고, 404 면 예전처럼 동작
 - [ ] 이벤트 재전송: `/ws?since=<_id>` 로 끊긴 동안의 메시지를 이어 받기 (봇 재시작 때 메시지 유실 방지)
 - [ ] 지표: `/ex/metrics` (감지 지연 분포, 큐 길이, 폐기 수, 복호화 실패 수)
 - [ ] 로그에서 메시지 본문 빼는 옵션 (webhook 전송 로그)

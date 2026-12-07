@@ -210,6 +210,7 @@ class IrisServer(private val kakaoDB: KakaoDB) {
                     post("/reply") {
                         val req = call.receive<party.qwer.iris.model.ReplyRequest>()
                         val roomId = req.room
+                        val exReply = party.qwer.iris.ex.Replies.begin(req.type, roomId, req.data) // [EX] 전송 결과 확인 (ex/Replies.kt)
 
                         when (req.type) {
                             "text" -> handleTextReply(roomId, req.data.jsonPrimitive.content, req.threadId)
@@ -235,7 +236,7 @@ class IrisServer(private val kakaoDB: KakaoDB) {
                                 return@post
                             }
                         }
-                        call.respond(ApiResponse(success = true, message = "Enqueued"))
+                        call.respond(party.qwer.iris.ex.Replies.accepted(exReply)) // [EX] upstream 응답 + ex_request_id
                     }
 
                     // ── 설정 ───────────────────────────────────

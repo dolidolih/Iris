@@ -14,7 +14,9 @@ import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.testApplication
+import io.ktor.server.websocket.WebSockets
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -24,6 +26,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import party.qwer.iris.Configurable
+import party.qwer.iris.Replier
 import party.qwer.iris.WorkDirs
 import java.io.File
 
@@ -49,6 +52,7 @@ class DefaultWiringTest {
         assertSame(IrisAuth.instance, deps.auth)
         assertSame(IrisTls.instance, deps.tls)
         assertSame(Realtime, deps.realtime)
+        assertSame(Replies, deps.replies)
         assertEquals(System.getenv("IRIS_BIND_HOST"), deps.env("IRIS_BIND_HOST"))
         assertEquals(Configurable.dbPollingRate, deps.pollingRateMs())
         assertEquals(Configurable.botId, deps.botId())
@@ -84,6 +88,7 @@ class DefaultWiringTest {
     fun hooksWithoutArgumentsServeTheRealAssetsBehindTheRealToken() = testApplication {
         application {
             install(ContentNegotiation) { json() }
+            install(WebSockets)
             ExServer.install(this)
             routing {
                 ExServer.routes(this)
@@ -154,5 +159,24 @@ class DefaultWiringTest {
             assertEquals(ConnectorType.HTTPS, config.connectors.first().type)
             assertEquals(3000, config.connectors.first().port)
         }
+    }
+
+    @Test
+    fun repliesWithoutArgumentsUseTheDaemonClockConfigAndQueue() {
+        // 데몬의 하나뿐인 추적기 — 프로세스 시계, Configurable 의 봇 ID, KakaoDecrypt(enc 0 은 평문), Replier 큐.
+        assertEquals(ReplySettings.from(System::getenv).confirmMs, Replies.settings.confirmMs)
+        val entry = Replies.begin("text", "777000111", JsonPrimitive("wiring check"))!!
+        Replies.accepted(entry)
+        Replies.textAttempt(777000111L, "wiring check")
+        val row = mapOf(
+            "chat_id" to "777000111",
+            "v" to """{"enc":0,"isMine":true}""",
+            "message" to "wiring check",
+            "created_at" to (System.currentTimeMillis() / 1000).toString()
+        )
+        Replies.observe(row::get)
+        assertEquals("delivered", Replies.status(entry.id)!!.state)
+        assertEquals(Replier.pendingCount, Replies.info().queue_length)
+        assertTrue(Replies.info().text.delivered >= 1)
     }
 }

@@ -83,12 +83,14 @@ class Replier {
                     for (request in messageChannel) {
                         try {
                             mutex.withLock {
+                                party.qwer.iris.ex.Replies.beforeSend() // [EX]
                                 request.send()
                                 sent.incrementAndGet()
                                 delay(Configurable.messageSendRate)
                             }
                         } catch (e: Exception) {
                             System.err.println("Error sending message from channel: $e")
+                            party.qwer.iris.ex.Replies.sendFailed(e) // [EX] 버리던 예외를 경로별 실패로 센다
                         }
                     }
                 }
@@ -142,6 +144,7 @@ class Replier {
             msg: String,
             threadId: Long?
         ) {
+            party.qwer.iris.ex.Replies.textAttempt(chatId, msg) // [EX]
             val intent = Intent().apply {
                 component = ComponentName(
                     "com.kakao.talk", "com.kakao.talk.notification.NotificationActionService"
@@ -242,6 +245,7 @@ class Replier {
                 Base64.decode(base64, Base64.DEFAULT))
 
         private fun sendMediaInternal(room: Long, items: List<MediaItem>) {
+            party.qwer.iris.ex.Replies.mediaAttempt(room) // [EX]
             val picDir = File(IMAGE_DIR_PATH)
             // ISSUE-21: mkdirs() 결과와 쓰기 가능 여부를 확인한다. 기존 코드는 결과를 버리고
             // writeBytes 가 던진 예외를 그냥 넘겼고, Android 11+ 비root 경로에서는 파일 이미지가

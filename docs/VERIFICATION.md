@@ -147,17 +147,42 @@ fsync 를 하지 않는 쓰기(`synchronous=NORMAL`)에서는 이 틈이 아주 
 
 - `/reply` 는 큐에 넣고 `{"success":true,"message":"Enqueued"}` 로 답하며, 데몬은 죽지 않고 계속 DB 를 봅니다.
   이때 로그에는 `IrisServer: text reply sent room=… len=…` 이 남습니다 — 실제로는 아무것도 보내지지 않았는데
-  "sent" 라고 적힙니다 (upstream 코드, 고치지 않음. 전송 결과 확인은 [로드맵](ROADMAP.md) 0.2 에 있습니다).
+  "sent" 라고 적힙니다 (upstream 코드, 고치지 않음. 결과는 `GET /ex/reply/{id}` 로 확인합니다 — 아래
+  [전송 결과 확인](#전송-결과-확인--기기-검증-안-됨)).
 - `/aot` 는 `success=false`, `/process-status` 의 `sqlcipher` 는 라이브러리는 올라오지만 암호화 DB 는 읽을 수 없음으로 나옵니다.
 - 데이터 폴더가 없거나 `databases` 폴더만 있고 DB 가 없으면, 데몬은 이유를 로그에 남기고 **끝납니다**
   (`KakaoTalk data path not found`, `cannot attach KakaoTalk databases`). 빈 DB 파일을 만들어 놓지는 않습니다.
   그래서 데몬을 띄우는 쪽이 DB 가 생길 때까지 기다리거나 다시 띄워야 합니다.
 
+## 전송 결과 확인 — 기기 검증 안 됨
+
+`/reply` 의 결과 확인(`ex_request_id`, `GET /ex/reply/{id}`, `WS /ex/ws`, `/ex/info` 의 `send`, `/healthz?deep=1`,
+`startService` 거절 값 기록)은 **JVM 단위 테스트로만** 확인했습니다. 로그인한 카카오톡이 있는 테스트 기기가 없고,
+실제 방에 메시지를 보내서는 안 되기 때문입니다. 픽스처(`tools/fixture`)로도 확인하지 않았습니다 — 픽스처에는
+알림 답장을 받아 DB 에 봇 행을 쓰는 카카오톡이 없습니다.
+
+계기가 된 운영 사례: `/reply` 가 몇 시간 동안 `Enqueued` 로 답했지만 텍스트는 방에 나가지 않았고(사진과 수신은 정상),
+데몬을 다시 띄우자 나았습니다. 그동안 아무 신호가 없었습니다.
+
+단위 테스트(`ReplyTrackerTest`, `ReplyApiTest`, `DefaultWiringTest`)가 확인한 것:
+
+- **받았는데 나가지 않음**: 가짜 전송(서비스는 받아들이고 예외 없음) + 봇 행이 없는 가짜 DB → 10초 뒤 `timeout`,
+  3번 이어지면 텍스트 경로 `degraded`, `/healthz?deep=1` 이 503. 미디어 경로는 `ok` 그대로. 확인된 전송 하나로 `ok` 복귀.
+- **나감**: 같은 방·같은 본문(줄바꿈·앞뒤 공백 차이 무시)의 봇 행 → `delivered`, `log_id`. 다른 방, 요청보다 이른 행,
+  다른 본문, 다른 사람의 행은 짝이 되지 않음. 긴 메시지의 앞부분 일치. `timeout` 뒤에 온 행은 `delivered` + `late`.
+- **서비스 거절**: `startService` 가 돌려준 `null`·`"!"`·`"!!"`·`"?"` → `failed` 와 경로 실패. 받아들인 `ComponentName` 은 실패가 아님.
+- **예외**: 전송 중 예외는 그 요청의 `failed`, 전송 시작 전 예외는 `unattributed_failures`.
+- 큐에서 나가지 못한 요청의 `timeout`(60초), 숫자가 아닌 방, 모르는 `type`, 메모리 상한(개수·시간), DB 감시 쪽 예외를 삼킴,
+  `Cursor` 에서 열 읽기, 토큰 없는 조회 401, 모르는 ID 404, `/ex/ws` 로 결과 이벤트.
+
+android.jar 스텁 위의 테스트라 `ComponentName` 의 실제 값, `Cursor` 의 실제 동작, 카카오톡이 봇 행을 쓰는 방식은
+확인되지 않았습니다. 진짜 카카오톡에서 확인할 것은 [로드맵](ROADMAP.md#02--운영-관측과-안정성) 에 적었습니다.
+
 ## 확인하지 못한 것
 
 - **진짜 카카오톡과의 동작 전부.** 실제 행의 복호화, 실제 스키마와의 차이, 카카오톡이 쓰는 저널 방식과 fsync 여부,
   SQLCipher 로 암호화된 DB(검색·사용자 이름), `/aot`.
-- **메시지 전송**(`/reply` 가 실제 방에 표시되는지). 알림 답장 경로는 카카오톡이 있어야 합니다.
+- **메시지 전송**(`/reply` 가 실제 방에 표시되는지)과 그 결과 확인(`delivered`/`timeout`/`failed` 판정). 알림 답장 경로는 카카오톡이 있어야 합니다.
 - **ARM64 기기와 실제 휴대폰.** 이번 환경은 x86_64 redroid 하나입니다.
 - 오래 켜 두었을 때(며칠)의 메모리·감시 유지, 감시 한도를 넘겼을 때의 동작.
 - PEM 인증서를 직접 주는 경우(`IRIS_TLS_CERT`/`IRIS_TLS_KEY`)는 단위 테스트로만 확인했습니다.

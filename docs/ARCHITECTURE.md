@@ -66,6 +66,13 @@ Iris 는 **카카오톡이 설치된 안드로이드 안에서 root 로 도는 �
   `ImageDeleter` 가 1시간 지난 파일을 지웁니다.
 
 전송 결과는 돌려받지 못합니다. 성공했는지는 DB 에 생기는 봇 자신의 행으로만 알 수 있습니다.
+`startService` 의 거절도 예외가 아니라 돌려주는 `ComponentName`(null·`"!"`·`"!!"`·`"?"`)으로 오는데, upstream 은
+이 값을 버립니다.
+
+**Iris-EX**: `ex/Replies` 가 `/reply` 마다 ID(`ex_request_id`)를 주고, 큐에서 꺼내 보내기 시작한 때·예외·
+`startService` 의 거절 값을 기록하고, DB 감시가 읽는 새 행에서 같은 방·같은 내용의 봇 행을 찾아 `delivered`,
+제한 시간 안에 없으면 `timeout` 으로 적습니다. 텍스트·미디어 경로별로 연속 실패를 세어 `degraded` 를 알립니다
+([API](API.md#get-exreplyid-ex--보낸-결과)).
 
 ## 그 밖에 하는 일
 
@@ -103,6 +110,8 @@ app/src/main/java/party/qwer/iris/
     ├── IrisAuth.kt          토큰 인증 (TokenAuth: 토큰 출처 결정·비교)
     ├── QueryGuard.kt        /query 읽기 전용 판정
     ├── Realtime.kt          RealtimeWatch(감시 상태), InotifyWatcher(FileObserver), RealtimePolicy(간격·모드 판단), Coalescer, TrailingChecks(변경 뒤 다시 확인)
+    ├── Replies.kt           보낸 결과 확인: ReplyTracker(요청 추적·경로별 상태), ObservedRow(봇 행 판정),
+    │                        StartServiceCheck(startService 거절 값), ReplyApi(/ex/reply/{id}, /ex/ws)
     ├── IrisTls.kt           인증서 읽기·보관 (TlsSetup), PEM
     └── SelfSignedCert.kt    자체 서명 인증서 생성 (DER 직접 작성)
 
@@ -116,6 +125,7 @@ app/src/main/assets/
 - **카카오톡 버전에 묶여 있습니다.** DB 구조, 암호화 방식, 답장 인텐트의 extra 는 카카오톡이 바꾸면 깨집니다.
   upstream 이 빠르게 따라가고 있고(26.7.2 친구 DB 암호화, 26.10 계정별 폴더·`recipient_id`), 그래서
   Iris-EX 는 upstream 을 매일 합칩니다 ([UPSTREAM](UPSTREAM.md)).
-- **보낸 결과를 모릅니다.** `/reply` 는 큐에 넣었다는 것만 답합니다.
+- **보낸 결과는 DB 로 짐작합니다.** `/reply` 는 큐에 넣었다는 것만 답하고, Iris-EX 는 봇 자신의 행이 생겼는지로
+  결과를 판정합니다. 카카오톡이 행을 늦게 쓰거나 본문을 바꿔 저장하면 `timeout` 으로 보일 수 있습니다.
 - **한 프로세스 = 한 계정.** 계정을 여러 개 쓰려면 안드로이드(컨테이너)를 여러 개 띄웁니다.
 - **root 프로세스입니다.** 포트를 여는 root 프로세스이므로 노출 범위를 좁혀야 합니다 ([SECURITY](SECURITY.md)).

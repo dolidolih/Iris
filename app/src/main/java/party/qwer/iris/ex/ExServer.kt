@@ -30,7 +30,8 @@ import party.qwer.iris.model.CommonErrorResponse
  * upstream 을 따라가기 쉽도록 `IrisServer.kt` 에는 호출 한 줄씩만 남기고 내용은 전부 여기 둔다.
  *  - [configureEngine]: 바인드 주소, TLS 커넥터
  *  - [install]: 토큰 인증
- *  - [routes]: `/healthz`, `/ex/info`, 새 대시보드
+ *  - [routes]: `/healthz`(`?deep=1` 이면 전송 경로 상태까지), `/ex/info`, 새 대시보드,
+ *    전송 결과 조회(`/ex/reply/{id}`, `/ex/ws` — [ReplyApi])
  */
 object ExServer {
     /** 엔진 커넥터 구성. TLS 가 켜져 있는데 인증서를 준비하지 못하면 예외 — 평문으로 폴백하지 않는다. */
@@ -129,12 +130,18 @@ object ExServer {
 
     fun routes(route: Route, deps: ExDeps = ExDeps.default) {
         // 생존 확인 — 인증 없음, 정보 없음.
+        // `?deep=1` 이면 보내는 길(텍스트·미디어) 중 하나라도 degraded 일 때 503. 기본 응답은 그대로다.
         route.get(IrisAuth.HEALTH_PATH) {
-            call.respondText("ok", ContentType.Text.Plain)
+            if (call.request.queryParameters["deep"] == "1" && deps.replies.degraded()) {
+                call.respondText("degraded", ContentType.Text.Plain, HttpStatusCode.ServiceUnavailable)
+            } else {
+                call.respondText("ok", ContentType.Text.Plain)
+            }
         }
         route.get("/ex/info") {
             call.respond(info(deps))
         }
+        ReplyApi.routes(route, deps.replies)
     }
 
     fun dashboardHtml(deps: ExDeps = ExDeps.default): String = deps.asset("ex/dashboard.html")
@@ -164,7 +171,8 @@ object ExServer {
                 error = realtime.lastError
             ),
             query_write_enabled = QueryGuard.writeAllowed,
-            bot_id = deps.botId().toString()
+            bot_id = deps.botId().toString(),
+            send = deps.replies.info()
         )
     }
 }
@@ -187,7 +195,9 @@ class ExDeps(
     val pollingRateMs: () -> Long,
     val botId: () -> Long,
     /** 파일 감시 상태 — `/ex/info` 가 보여 준다. */
-    val realtime: RealtimeWatch = Realtime
+    val realtime: RealtimeWatch = Realtime,
+    /** `/reply` 전송 결과와 경로별 상태 — `/ex/info` 의 `send`, `/ex/reply/{id}`, `/healthz?deep=1`. */
+    val replies: ReplyTracker = Replies
 ) {
     companion object {
         val default: ExDeps by lazy {
@@ -217,7 +227,9 @@ data class ExInfoResponse(
     val realtime: ExRealtimeInfo,
     val query_write_enabled: Boolean,
     /** 봇 계정 ID — 64비트라 JavaScript 에서 깨지지 않게 문자열로 준다. */
-    val bot_id: String
+    val bot_id: String,
+    /** 보내는 길(텍스트·미디어)별 상태 — ex/Replies.kt */
+    val send: ExSendInfo
 )
 
 @Serializable
