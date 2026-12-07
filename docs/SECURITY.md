@@ -39,8 +39,8 @@ upstream Iris 는 인증 없이 `0.0.0.0:3000` 에 엽니다.
 - **자체 서명 인증서는 지문을 고정해야 의미가 있습니다.** 클라이언트가 인증서 검증을 그냥 끄면 중간자
   공격을 막지 못합니다. `/ex/info` 의 `fingerprint_sha256` 을 클라이언트에 고정하세요.
 - **메모리 로그에는 메시지 내용이 들어갑니다.** webhook 을 쓰면 upstream 코드가 보낸 JSON 을 로그에 남기고,
-  `/process-status` 가 그 로그(걸러지지 않은 upstream 메모리 로그)와 최근 메시지 50개를 돌려줍니다. upstream 이 기동 때
-  찍는 referer 도 이 메모리 로그에는 그대로 남습니다. 인증된 사용자만 볼 수 있지만, 화면을
+  `/process-status` 가 그 로그(본문을 빼지 않은 upstream 메모리 로그)와 최근 메시지 50개를 돌려줍니다. upstream 이 기동 때
+  찍는 referer 는 메모리에는 그대로 있지만 `/process-status` 로 내보낼 때 해시로 바꿉니다. 인증된 사용자만 볼 수 있지만, 화면을
   공유하거나 로그를 붙여 넣을 때 주의하세요.
 - **걸러진 로그에도 방 ID 와 시각은 남습니다.** `logs/iris.log`·`iris.out`·`/ex/logs`, `/ex/reply/{id}`·`/ex/ws`
   (`room`), `/ex/info`(`bot_id`, `sender.recipient_id`, 카카오톡 프로세스 정보)를 이슈에 붙일 때는 방 ID·계정 ID 를 가리세요.

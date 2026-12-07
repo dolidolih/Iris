@@ -178,6 +178,24 @@ fsync 를 하지 않는 쓰기(`synchronous=NORMAL`)에서는 이 틈이 아주 
 android.jar 스텁 위의 테스트라 `ComponentName` 의 실제 값, `Cursor` 의 실제 동작, 카카오톡이 봇 행을 쓰는 방식은
 확인되지 않았습니다. 진짜 카카오톡에서 확인할 것은 [로드맵](ROADMAP.md#02--운영-관측과-안정성) 에 적었습니다.
 
+## 설치 스크립트 (`install`) — 기기 검증 안 됨
+
+2026-12-07 에 `iris_control`·`iris_control_termux`·`iris_control.ps1` 의 `install` 이 upstream APK 대신 Iris-EX 릴리스
+(`ex-v0.1.0` 의 `Iris-EX.apk`)를 받게 고쳤습니다. **기기 검증 안 됨** 입니다. 운영 기기에는 손대지 않습니다.
+
+실제로 확인한 것 (리눅스, 기기 없음):
+
+- `iris_control`·`iris_control_termux` 의 `iris_install` 함수만 떼어 `adb`·`su` 를 흉내 내고 실행: 릴리스에서 APK 와
+  `.MD5` 를 실제로 내려받아 MD5 확인 통과, 올리는 명령이 `/data/local/tmp/Iris.apk` 로 펼쳐짐
+- `IRIS_APK_URL` 을 주면 APK·MD5 주소가 둘 다 그쪽으로 바뀜, 안 주면 Iris-EX 릴리스
+- `releases/latest/download/…` 는 0.1.0 이 미리 보기라 404 — 그래서 태그를 고정함
+
+확인하지 못한 것:
+
+- 실제 기기에 올리고 띄우기까지 (`adb push`, Termux 의 `su` 로 옮기기)
+- `iris_control.ps1` — PowerShell 이 없어 실행하지 못함. 바꾼 것은 주소 한 줄과 MD5 파일의 첫 낱말만 읽는 한 줄
+  (Iris-EX 의 `.MD5` 는 `해시  Iris-EX.apk` 형식이라 upstream 코드대로면 늘 틀렸음)
+
 ## 답장 진단 — 기기 검증 안 됨
 
 2026-12-07 에 넣은 `SenderState`(referer·recipient_id 다시 읽기), `KakaoState`(카카오톡 상태 기록), `ExLog`(남는 로그)는
@@ -193,7 +211,7 @@ redroid 픽스처로도 돌리지 않았습니다.
 - 가짜 `/proc` 트리에서 주 프로세스(`com.kakao.talk`, `:push` 등 제외)를 찾고 시작 시각 계산. PID·시작 시각이 바뀌면
   `SenderState.refresh("kakao:process")`, 답장 직전 확인으로도 잡힘. 가짜 `dumpsys package` 출력 해석
 - 로그 회전(크기·파일 수·가장 오래된 것 삭제·0600), 버퍼 상한과 `?since=` 페이지, `/ex/logs`·`/ex/sender/refresh` 는 토큰
-  없이 401, referer 가 로그·`/ex/info` 어디에도 그대로 나오지 않음, 응답마다 `X-Request-Id`
+  없이 401, referer 가 로그·`/ex/info`·`/process-status` 의 `logs` 어디에도 그대로 나오지 않음, 응답마다 `X-Request-Id`
 - `SenderState`·`KakaoState` 싱글턴을 어느 순서로 초기화해도 서로를 찾음 (새 클래스로더로 확인). 여러 줄 webhook 본문이
   둘째 줄부터도 빠짐 (JDK·Android 의 출력 방식 둘 다)
 - `iris_control` 의 기동 명령이 펼쳐지는 모양(셸에서 `adb` 를 흉내 냄)과 리다이렉트·회전 명령을 리눅스 `sh` 로 실행

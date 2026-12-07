@@ -45,9 +45,12 @@ upstream 파일에서 고친 곳 전부입니다. 충돌이 나면 이 표대로
 | `Replier.kt` | `sendMessageInternal()` 의 `val recipientId = …` | 값을 `ex.SenderState.botId(Configurable.botId)` 로 감쌈 |
 | `iris_control` | `IRIS_START_COMMAND` | `> /dev/null` 대신 `/data/local/tmp/Iris.work/iris.out` 으로 (시작할 때 이전 것을 `iris.out.1` 로) |
 | `iris_control.ps1` | `Iris-Start` 의 `adb shell` | 같은 리다이렉트 (`iris_control_termux` 는 원래 `iris.log` 에 남기므로 그대로) |
+| `iris_control`, `iris_control_termux` | `IRIS_APK_URL` | upstream 릴리스 대신 Iris-EX 릴리스의 `Iris-EX.apk` (`ex-v…` 태그 고정). 환경변수 `IRIS_APK_URL` 이 있으면 그것. MD5 주소는 원래대로 `${IRIS_APK_URL}.MD5` |
+| `iris_control.ps1` | `$IRIS_APK_URL` | 같은 기본 주소, `$env:IRIS_APK_URL` 이 있으면 그것 |
+| `iris_control.ps1` | `Iris-Install` 의 `$expected_md5 = …` | 파일 전체 대신 첫 낱말만 — Iris-EX 의 `.MD5` 는 `md5sum` 형식(`해시  Iris-EX.apk`)이라 그대로 비교하면 늘 틀림 (upstream 의 해시만 있는 파일도 그대로 읽음) |
 | `app/build.gradle.kts` | `plugins { }` 블록 다음 (기존 줄은 건드리지 않고 한 줄만 추가) | `apply(from = "../gradle/ex-coverage.gradle.kts")` — 테스트 전용 의존성(`ktor-server-test-host`), 단위 테스트 환경(android.jar 스텁 기본값, 테스트용 작업 폴더·`assets/`), ex/ JaCoCo 커버리지 작업. 내용은 전부 `gradle/ex-coverage.gradle.kts`(우리 파일)에 있고 `gradle/libs.versions.toml` 은 고치지 않음 |
 
-확인: `git diff upstream/main -- app/src/main/java/party/qwer/iris ':!app/src/main/java/party/qwer/iris/ex' app/build.gradle.kts build.gradle.kts gradle/libs.versions.toml iris_control iris_control.ps1`
+확인: `git diff upstream/main -- app/src/main/java/party/qwer/iris ':!app/src/main/java/party/qwer/iris/ex' app/build.gradle.kts build.gradle.kts gradle/libs.versions.toml iris_control iris_control.ps1 iris_control_termux`
 의 결과가 위 표와 같아야 합니다.
 
 그 밖에 upstream 과 다른 파일: `README.md`(우리 것), `.gitattributes`, `.github/`, `scripts/`, `tools/`, `docs/`,
@@ -85,3 +88,7 @@ scripts/upstream-sync.sh --local    # PR/이슈 없이 합치기만 시도
 
 Iris-EX 버전은 `ex/ExServer.kt` 의 `ExVersion.VERSION` 입니다. 태그는 `ex-v0.1.0` 처럼 `ex-v` 로 시작해
 upstream 태그(`v0.36`)와 섞이지 않게 합니다. 릴리스 노트에 기준 upstream 커밋을 적습니다.
+
+새 릴리스를 내면 `iris_control`·`iris_control.ps1`·`iris_control_termux` 의 `IRIS_APK_URL` 기본값과 README 의
+"빠르게 써 보기" 의 태그도 올립니다. `releases/latest/download/…` 를 쓰지 않는 까닭: 미리 보기(pre-release)는
+`latest` 로 잡히지 않아 0.1.0 은 404 가 납니다. Iris-Box 도 같은 이유로 판을 고정합니다.

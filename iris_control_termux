@@ -5,7 +5,7 @@ IRIS_PROCESS_NAME="qwer"
 IRIS_PROCESS_KEYWORD="app_process"
 # Iris application details
 IRIS_MAIN_CLASS="party.qwer.iris.Main"
-IRIS_APK_URL="https://github.com/dolidolih/Iris/releases/latest/download/Iris.apk"
+IRIS_APK_URL="${IRIS_APK_URL:-https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.1.0/Iris-EX.apk}" # [EX] Iris-EX 릴리스 (환경변수로 바꿀 수 있음)
 IRIS_APK_PATH="/data/local/tmp/Iris.apk"
 # Local file names used during installation
 IRIS_APK_LOCAL_FILE="Iris.apk"

@@ -3,12 +3,14 @@ package party.qwer.iris.ex
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCallPipeline
 import io.ktor.server.application.call
+import io.ktor.server.response.ApplicationSendPipeline
 import kotlinx.coroutines.asContextElement
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import party.qwer.iris.WorkDirs
+import party.qwer.iris.model.ProcessStatusResponse
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -30,7 +32,7 @@ import java.util.concurrent.atomic.AtomicLong
  *  - 최근 줄을 [ring] 에 두고 (`GET /ex/logs`),
  *  - 원래 stdout(기동 스크립트가 넘긴 파일)으로도 넘긴다 (크기 상한).
  * 세 곳 모두 [LogFilter] 를 거친다: 비밀 값(referer)은 해시로 바꾸고, 기본으로 메시지 본문을 뺀다.
- * upstream 의 메모리 로그(`/process-status`)는 그대로다.
+ * upstream 의 메모리 로그는 날것 그대로 두고, `/process-status` 로 내보낼 때 비밀 값만 가린다([install]).
  */
 object ExLog {
     const val REQUEST_ID_HEADER = "X-Request-Id"
@@ -82,14 +84,25 @@ object ExLog {
         return LogHub(LogFilter(config.bodies, secrets), file, ring, config.stdoutMaxBytes, requestId::get)
     }
 
-    /** 모든 HTTP 요청에 ID 를 붙인다 — 받은 `X-Request-Id` 가 쓸 만하면 그것, 아니면 새로 만든다. */
+    /**
+     * 모든 HTTP 요청에 ID 를 붙인다 — 받은 `X-Request-Id` 가 쓸 만하면 그것, 아니면 새로 만든다.
+     * upstream `/process-status` 의 `logs`(메모리 로그) 에서도 비밀 값을 가린다 — upstream 이 기동 때 referer 를 찍는다.
+     */
     fun install(app: Application) {
         app.intercept(ApplicationCallPipeline.Setup) {
             val id = acceptRequestId(call.request.headers[REQUEST_ID_HEADER]) ?: newRequestId()
             call.response.headers.append(REQUEST_ID_HEADER, id)
             withContext(requestId.asContextElement(id)) { proceed() }
         }
+        // 직렬화(Transform) 전에 응답 객체를 바꾼다. 비밀 값은 응답할 때의 것이라 먼저 찍힌 줄도 가려진다.
+        app.sendPipeline.intercept(ApplicationSendPipeline.Before) { message ->
+            if (message is ProcessStatusResponse) proceedWith(redactStatus(message))
+        }
     }
+
+    /** `/process-status` 응답의 `logs` 에서 비밀 값만 가린다. 본문 빼기는 하지 않는다(upstream 화면 그대로). */
+    fun redactStatus(status: ProcessStatusResponse, secrets: Set<String> = this.secrets): ProcessStatusResponse =
+        status.copy(logs = status.logs.map { it.copy(message = LogFilter.redactSecrets(it.message, secrets)) })
 
     private val REQUEST_ID = Regex("^[A-Za-z0-9._-]{1,64}$")
 
@@ -137,8 +150,7 @@ class LogFilter(private val bodies: Boolean, private val secrets: Set<String>) {
     fun isBodyStart(line: String): Boolean = !bodies && BODY_LINE_PREFIXES.any { line.startsWith(it) }
 
     fun apply(line: String): String {
-        var out = line
-        for (secret in secrets) out = out.replace(secret, "<redacted ${SenderTracker.hashOf(secret)}>")
+        val out = redactSecrets(line, secrets)
         if (bodies) return out
         val prefix = BODY_LINE_PREFIXES.firstOrNull { out.startsWith(it) }
         if (prefix != null) return "$prefix <omitted ${out.length - prefix.length} chars>"
@@ -146,6 +158,13 @@ class LogFilter(private val bodies: Boolean, private val secrets: Set<String>) {
     }
 
     companion object {
+        /** [secrets] 를 `<redacted sha256:…>` 로 바꾼다. */
+        fun redactSecrets(line: String, secrets: Set<String>): String {
+            var out = line
+            for (secret in secrets) out = out.replace(secret, "<redacted ${SenderTracker.hashOf(secret)}>")
+            return out
+        }
+
         /** 여러 줄 본문의 둘째 줄부터 대신 남기는 줄 */
         const val BODY_CONTINUATION = "<omitted body line>"
 

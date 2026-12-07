@@ -190,7 +190,7 @@ class IrisServer(private val kakaoDB: KakaoDB) {
                 }
 
                 routing {
-                    party.qwer.iris.ex.ExServer.routes(this) // [EX] /healthz, /ex/info
+                    party.qwer.iris.ex.ExServer.routes(this) // [EX] ex/ 경로 전부 (목록은 ex/ExServer.kt 의 routes)
 
                     // ── WebSocket ──────────────────────────────
                     webSocket("/ws") {

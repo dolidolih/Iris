@@ -9,6 +9,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.install
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.server.response.respond
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
@@ -29,6 +30,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import party.qwer.iris.RuntimeLog
+import party.qwer.iris.model.ProcessStatusResponse
 import java.io.File
 
 /** `/ex/logs`, `/ex/sender/refresh`, `/ex/info` 구역, 요청 ID — upstream IrisServer 와 같은 순서로 붙인다. */
@@ -63,6 +66,10 @@ class ExDiagnosticsTest {
                 ExServer.routes(this, deps)
                 // 요청을 처리하는 동안 찍힌 줄에 붙는 ID
                 get("/rid") { call.respondText(ExLog.requestId.get().toString()) }
+                // upstream /process-status 와 같은 응답 객체
+                get("/status") {
+                    call.respond(ProcessStatusResponse(logs = listOf(RuntimeLog.Entry(1, "INFO", "Iris", "IrisServer: NotificationReferer extracted: $STATUS_SECRET"))))
+                }
             }
         }
         block(client)
@@ -147,6 +154,32 @@ class ExDiagnosticsTest {
     }
 
     @Test
+    fun processStatusLogsHideSecrets() = withServer { client ->
+        ExLog.addSecret(STATUS_SECRET)
+        val body = client.authed("/status").bodyAsText()
+        assertFalse(body.contains(STATUS_SECRET))
+        assertTrue(body.contains("<redacted ${SenderTracker.hashOf(STATUS_SECRET)}>"))
+        // 다른 응답은 건드리지 않는다
+        assertTrue(client.authed("/rid").bodyAsText().isNotEmpty())
+    }
+
+    @Test
+    fun redactStatusKeepsEverythingButSecrets() {
+        val status = ProcessStatusResponse(
+            port = 3000,
+            logs = listOf(
+                RuntimeLog.Entry(1, "INFO", "Iris", "referer=$STATUS_SECRET"),
+                RuntimeLog.Entry(2, "ERROR", "Iris", "JSON Data being sent: {\"msg\":\"hi\"}")
+            )
+        )
+        val out = ExLog.redactStatus(status, setOf(STATUS_SECRET))
+        assertEquals(3000, out.port)
+        assertEquals("referer=<redacted ${SenderTracker.hashOf(STATUS_SECRET)}>", out.logs[0].message)
+        assertEquals(status.logs[1], out.logs[1])
+        assertEquals(status, ExLog.redactStatus(status, emptySet()))
+    }
+
+    @Test
     fun everyResponseCarriesARequestId() = withServer { client ->
         val generated = client.authed("/rid")
         val id = generated.headers[ExLog.REQUEST_ID_HEADER]!!
@@ -173,5 +206,9 @@ class ExDiagnosticsTest {
         assertEquals("start", sender.info().last_refresh_reason)
         assertEquals(1, polls)
         assertTrue(ExInfoSections.snapshot().containsKey(AutoRefresher.SECTION))
+    }
+
+    private companion object {
+        const val STATUS_SECRET = "status-referer-secret-77"
     }
 }

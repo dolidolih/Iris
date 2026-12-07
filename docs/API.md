@@ -473,8 +473,9 @@ Iris-EX 는 텍스트 답장마다 referer 파일의 mtime·크기를 확인해 
   "gap": false }    // since 이후의 줄 일부가 이미 버퍼에서 밀려났다
 ```
 
-줄은 [로그 파일](#로그)과 같은 규칙으로 걸러져 있습니다. upstream 의 `/process-status` 의 `logs` 는 걸러지지 않은
-메모리 로그 그대로입니다 — upstream 이 기동 때 찍는 referer(`NotificationReferer extracted: …`, `referer=…`)도 버퍼에 남아 있는 동안은 그대로 나옵니다.
+줄은 [로그 파일](#로그)과 같은 규칙으로 걸러져 있습니다. upstream 의 `/process-status` 의 `logs` 는 upstream 메모리 로그로,
+`[EX]` 비밀 값(upstream 이 기동 때 찍는 referer — `NotificationReferer extracted: …`, `referer=…`)만 응답할 때
+`<redacted sha256:…>` 로 바꿉니다. 메시지 본문(webhook 로그)은 빼지 않습니다.
 
 ### `POST /ex/sender/refresh` `[EX]`
 

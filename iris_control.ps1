@@ -13,7 +13,7 @@ param(
 $IRIS_PROCESS_NAME = "qwer"
 $IRIS_PROCESS_KEYWORD = "app_process"
 $IRIS_START_COMMAND = "adb shell 'su root sh -c `"CLASSPATH=/data/local/tmp/Iris.apk app_process / party.qwer.iris.Main`"' 2>&1"
-$IRIS_APK_URL = "https://github.com/dolidolih/Iris/releases/latest/download/Iris.apk"
+$IRIS_APK_URL = if ($env:IRIS_APK_URL) { $env:IRIS_APK_URL } else { "https://github.com/delivery-junior/Iris-EX/releases/download/ex-v0.1.0/Iris-EX.apk" } # [EX] Iris-EX 릴리스 (환경변수로 바꿀 수 있음)
 $IRIS_APK_PATH = "/data/local/tmp/Iris.apk"
 $IRIS_APK_LOCAL_FILE = "Iris.apk"
 $IRIS_APK_MD5_LOCAL_FILE = "Iris.apk.md5"
@@ -130,7 +130,7 @@ function Iris-Install {
 
     Write-Host "Verifying MD5 checksum..."
     if (Test-Path $IRIS_APK_MD5_LOCAL_FILE) {
-        $expected_md5 = Get-Content $IRIS_APK_MD5_LOCAL_FILE
+        $expected_md5 = ((Get-Content $IRIS_APK_MD5_LOCAL_FILE -Raw).Trim() -split '\s+')[0] # [EX] md5sum 형식(해시  파일이름)도 읽음
         $calculated_md5 = Get-FileHash -Algorithm MD5 -Path $IRIS_APK_LOCAL_FILE | Select-Object -ExpandProperty Hash
 
         if ($expected_md5 -eq $calculated_md5) {

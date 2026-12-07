@@ -83,6 +83,11 @@ curl "http://<기기 IP>:3000/healthz?deep=1"                           # 보내
 
 브라우저에서 `http://<기기 IP>:3000/dashboard` 를 열고 토큰을 넣으면 대시보드가 열립니다.
 
+`iris_control install`(·`iris_control.ps1 install`, 기기 안 Termux 에서는 `iris_control_termux install`)도 위와 같은
+Iris-EX 릴리스 APK 를 받아 MD5 를 맞춰 보고 `/data/local/tmp/Iris.apk` 로 올립니다. 다른 판이나 직접 빌드한 APK 를
+올리려면 주소를 바꿉니다: `IRIS_APK_URL=<APK 주소> ./iris_control install` (같은 자리에 `<APK 주소>.MD5` 가 있어야
+확인합니다. 없으면 확인 없이 올립니다 — upstream 과 같은 동작).
+
 redroid 설치, 카카오톡 설치, 봇 프로젝트 생성까지 한 번에 묶은 설치 도구는 별도 저장소에서 만들고 있습니다
 ([ROADMAP](docs/ROADMAP.md#통합-패키지)).
 
