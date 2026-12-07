@@ -41,8 +41,15 @@ Iris-EX 는 로그인된 카카오톡 계정의 대화 전체와 세션 토큰�
 sha256sum -c Iris-EX.apk.SHA256
 ```
 
-체크섬은 내려받다 깨진 파일을 가려낼 뿐, 누가 만들었는지는 증명하지 못합니다. 서명된 출처 증명(attestation)과
-Git 태그 서명은 아직 없습니다. APK 는 디버그 키로 서명됩니다(`app_process` 로 실행하므로 설치 서명을 쓰지 않습니다).
+체크섬은 내려받다 깨진 파일을 가려낼 뿐, 누가 만들었는지는 증명하지 못합니다. 그래서 릴리스 워크플로는 APK 에
+대한 SLSA 빌드 출처 증명(GitHub artifact attestation)도 남깁니다. 이 저장소의 `release.yml` 이 어느 커밋에서
+만든 파일인지 확인할 수 있습니다 ([GitHub CLI](https://cli.github.com/) 필요):
+
+```bash
+gh attestation verify Iris-EX.apk -R delivery-junior/Iris-EX
+```
+
+출처 증명은 `ex-v0.1.0` 부터 붙습니다. Git 태그 서명은 아직 없습니다. APK 는 디버그 키로 서명됩니다(`app_process` 로 실행하므로 설치 서명을 쓰지 않습니다).
 
 ## 사용 시 주의
 
